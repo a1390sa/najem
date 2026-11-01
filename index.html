@@ -829,7 +829,10 @@
                             </div>
                             
                             <div class="form-group" style="margin-bottom: 20px; text-align: right;">
-                                <label for="admin_login_password" style="font-size: 13px; font-weight: 600;">كلمة المرور <span class="required-mark">*</span></label>
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                    <label for="admin_login_password" style="font-size: 13px; font-weight: 600; margin: 0;">كلمة المرور <span class="required-mark">*</span></label>
+                                    <a href="javascript:void(0)" id="btn_open_forgot_modal" style="font-size: 12px; color: var(--accent-hover); text-decoration: none; font-weight: 600;">نسيت كلمة المرور؟</a>
+                                </div>
                                 <input type="password" id="admin_login_password" required placeholder="••••••••" style="padding: 10px 14px; font-size: 14px;">
                             </div>
 
@@ -1337,6 +1340,60 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-close-exemplar-modal">إغلاق الدليل الاسترشادي</button>
+            </div>
+        </div>
+    </div>
+
+        <!-- ==================== نافذة استعادة كلمة المرور (Modal) ==================== -->
+    <div id="forgot-password-modal" class="modal">
+        <div class="modal-content" style="max-width: 440px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #1e3a8a, #0d9488);">
+                <h3>🔑 استعادة كلمة المرور</h3>
+                <button type="button" class="close-modal btn-close-forgot-modal">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 24px; text-align: center;">
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.6; text-align: right;">
+                    أدخل بريدك الإلكتروني المعتمد كمراجع، وسيقوم النظام بإرسال رابط آمن لإعادة تعيين كلمة المرور إلى بريدك.
+                </p>
+                <div class="form-group" style="text-align: right; margin-bottom: 16px;">
+                    <label for="forgot_email_input" style="font-size: 13px; font-weight: 600;">البريد الإلكتروني المسجل <span class="required-mark">*</span></label>
+                    <input type="email" id="forgot_email_input" placeholder="reviewer@domain.com" style="width: 100%; padding: 10px 14px; font-size: 14px;">
+                </div>
+                <div id="forgot_password_msg" style="display: none; padding: 10px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 16px; text-align: right; line-height: 1.5;"></div>
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; font-size: 12px; color: #64748b; text-align: right; line-height: 1.6;">
+                    💡 <strong>ملاحظة هامة:</strong> بعد الضغط على الإرسال، يُرجى تفقد صندوق الوارد، وكذلك مجلد <strong>الرسائل غير المرغوب فيها (Spam / Junk)</strong>.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-close-forgot-modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="btn_send_reset_password">إرسال رابط التعيين ✉️</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== نافذة تعيين كلمة المرور الجديدة (Modal) ==================== -->
+    <div id="update-password-modal" class="modal">
+        <div class="modal-content" style="max-width: 440px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #10b981, #059669);">
+                <h3>✨ تعيين كلمة مرور جديدة</h3>
+                <button type="button" class="close-modal btn-close-update-pwd-modal">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 24px;">
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.6;">
+                    تم التحقق من رابط الاستعادة بنجاح. يرجى إدخال كلمة المرور الجديدة لحسابك:
+                </p>
+                <div class="form-group" style="text-align: right; margin-bottom: 16px;">
+                    <label for="new_password_input" style="font-size: 13px; font-weight: 600;">كلمة المرور الجديدة <span class="required-mark">*</span></label>
+                    <input type="password" id="new_password_input" placeholder="••••••••" style="width: 100%; padding: 10px 14px; font-size: 14px;">
+                </div>
+                <div class="form-group" style="text-align: right; margin-bottom: 16px;">
+                    <label for="confirm_password_input" style="font-size: 13px; font-weight: 600;">تأكيد كلمة المرور الجديدة <span class="required-mark">*</span></label>
+                    <input type="password" id="confirm_password_input" placeholder="••••••••" style="width: 100%; padding: 10px 14px; font-size: 14px;">
+                </div>
+                <div id="update_password_msg" style="display: none; padding: 10px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 16px; text-align: right; line-height: 1.5;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="btn_save_new_password" style="width: 100%;">حفظ كلمة المرور والدخول ✔️</button>
             </div>
         </div>
     </div>

@@ -180,6 +180,19 @@ function tryConnectSupabase() {
     if (url && key && window.supabase) {
         try {
             supabaseClient = window.supabase.createClient(url, key);
+
+            // الاستماع لأحداث استعادة كلمة المرور
+            supabaseClient.auth.onAuthStateChange((event, session) => {
+                if (event === 'PASSWORD_RECOVERY') {
+                    const updateModal = document.getElementById('update-password-modal');
+                    if (updateModal) {
+                        updateModal.classList.add('active');
+                        const adminNav = document.querySelector('[data-target="admin-page"]');
+                        if (adminNav) adminNav.click();
+                    }
+                }
+            });
+
             updateSupabaseBadge(true);
             return true;
         } catch (e) {
@@ -2047,6 +2060,183 @@ async function handleAdminLogout() {
     await checkAdminSession();
 }
 
+// =========================================================================
+// استعادة وتحديث كلمة المرور للمراجعين (Password Recovery Flow)
+// =========================================================================
+
+function openForgotPasswordModal() {
+    const modal = document.getElementById('forgot-password-modal');
+    const emailLoginInput = document.getElementById('admin_login_email');
+    const emailForgotInput = document.getElementById('forgot_email_input');
+    const msgBox = document.getElementById('forgot_password_msg');
+
+    if (msgBox) {
+        msgBox.style.display = 'none';
+        msgBox.textContent = '';
+    }
+
+    if (emailForgotInput && emailLoginInput && emailLoginInput.value.trim()) {
+        emailForgotInput.value = emailLoginInput.value.trim();
+    }
+
+    if (modal) modal.classList.add('active');
+}
+
+function closeForgotPasswordModal() {
+    const modal = document.getElementById('forgot-password-modal');
+    if (modal) modal.classList.remove('active');
+}
+
+function closeUpdatePasswordModal() {
+    const modal = document.getElementById('update-password-modal');
+    if (modal) modal.classList.remove('active');
+}
+
+async function handleForgotPasswordRequest() {
+    const emailInput = document.getElementById('forgot_email_input');
+    const msgBox = document.getElementById('forgot_password_msg');
+    const sendBtn = document.getElementById('btn_send_reset_password');
+
+    if (!emailInput || !emailInput.value.trim()) {
+        if (msgBox) {
+            msgBox.innerHTML = 'يرجى إدخال البريد الإلكتروني المسجل';
+            msgBox.style.display = 'block';
+            msgBox.style.backgroundColor = '#fee2e2';
+            msgBox.style.color = 'var(--danger)';
+        }
+        return;
+    }
+
+    if (!supabaseClient) {
+        showToast('الخدمة السحابية غير متصلة، لا يمكن إرسال الطلب', 'danger');
+        return;
+    }
+
+    const email = emailInput.value.trim();
+
+    if (msgBox) {
+        msgBox.innerHTML = 'جاري إرسال رابط التعيين...';
+        msgBox.style.display = 'block';
+        msgBox.style.backgroundColor = '#e0f2fe';
+        msgBox.style.color = '#0369a1';
+    }
+    if (sendBtn) sendBtn.disabled = true;
+
+    try {
+        const { data, error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+            redirectTo: window.location.origin
+        });
+
+        if (error) {
+            if (msgBox) {
+                msgBox.innerHTML = 'تعذر الإرسال: ' + (error.message || 'حدث خطأ غير متوقع');
+                msgBox.style.backgroundColor = '#fee2e2';
+                msgBox.style.color = 'var(--danger)';
+            }
+        } else {
+            if (msgBox) {
+                msgBox.innerHTML = '✔️ تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني بنجاح!<br><br>💡 يرجى تفقد صندوق الوارد، وكذلك مجلد <strong>الرسائل غير المرغوب فيها (Spam / Junk)</strong>.';
+                msgBox.style.backgroundColor = '#f0fdf4';
+                msgBox.style.color = '#15803d';
+            }
+            showToast('تم إرسال رابط تعيين كلمة المرور بنجاح ✔️', 'success');
+        }
+    } catch (err) {
+        console.error('Password reset request error:', err);
+        if (msgBox) {
+            msgBox.innerHTML = 'حدث خطأ أثناء الاتصال بالخادم';
+            msgBox.style.backgroundColor = '#fee2e2';
+            msgBox.style.color = 'var(--danger)';
+        }
+    } finally {
+        if (sendBtn) sendBtn.disabled = false;
+    }
+}
+
+async function handleUpdatePasswordSubmit() {
+    const newPwdInput = document.getElementById('new_password_input');
+    const confirmPwdInput = document.getElementById('confirm_password_input');
+    const msgBox = document.getElementById('update_password_msg');
+    const saveBtn = document.getElementById('btn_save_new_password');
+
+    if (!newPwdInput || !confirmPwdInput) return;
+
+    const newPwd = newPwdInput.value;
+    const confirmPwd = confirmPwdInput.value;
+
+    if (!newPwd || newPwd.length < 6) {
+        if (msgBox) {
+            msgBox.innerHTML = 'يجب أن لا تقل كلمة المرور عن 6 خانات';
+            msgBox.style.display = 'block';
+            msgBox.style.backgroundColor = '#fee2e2';
+            msgBox.style.color = 'var(--danger)';
+        }
+        return;
+    }
+
+    if (newPwd !== confirmPwd) {
+        if (msgBox) {
+            msgBox.innerHTML = 'كلمتا المرور غير متطابقتين';
+            msgBox.style.display = 'block';
+            msgBox.style.backgroundColor = '#fee2e2';
+            msgBox.style.color = 'var(--danger)';
+        }
+        return;
+    }
+
+    if (!supabaseClient) {
+        showToast('الخدمة السحابية غير متصلة', 'danger');
+        return;
+    }
+
+    if (msgBox) {
+        msgBox.innerHTML = 'جاري حفظ كلمة المرور الجديدة...';
+        msgBox.style.display = 'block';
+        msgBox.style.backgroundColor = '#e0f2fe';
+        msgBox.style.color = '#0369a1';
+    }
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+        const { error } = await supabaseClient.auth.updateUser({
+            password: newPwd
+        });
+
+        if (error) {
+            if (msgBox) {
+                msgBox.innerHTML = 'فشل تحديث كلمة المرور: ' + error.message;
+                msgBox.style.backgroundColor = '#fee2e2';
+                msgBox.style.color = 'var(--danger)';
+            }
+        } else {
+            if (msgBox) {
+                msgBox.innerHTML = '✔️ تم تحديث كلمة المرور بنجاح! جاري تسجيل الدخول...';
+                msgBox.style.backgroundColor = '#f0fdf4';
+                msgBox.style.color = '#15803d';
+            }
+            showToast('تم تحديث كلمة المرور بنجاح ✔️', 'success');
+
+            setTimeout(async () => {
+                closeUpdatePasswordModal();
+                if (window.history.replaceState) {
+                    window.history.replaceState(null, null, window.location.pathname);
+                }
+                await checkAdminSession();
+            }, 1800);
+        }
+    } catch (err) {
+        console.error('Password update error:', err);
+        if (msgBox) {
+            msgBox.innerHTML = 'حدث خطأ في عملية التحديث';
+            msgBox.style.backgroundColor = '#fee2e2';
+            msgBox.style.color = 'var(--danger)';
+        }
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+}
+
+
 function setupDOMEventListeners() {
     // 1. كروت لوحة القيادة
     document.querySelectorAll('.dashboard-card[data-dash-form]').forEach(card => {
@@ -2188,7 +2378,32 @@ function setupDOMEventListeners() {
     // 10. التفويض على الجدول (Event Delegation) لأزرار الجدول
     const tbody = document.getElementById('admin_table_body');
     if (tbody) {
-        tbody.addEventListener('click', (e) => {
+        
+    // أحداث استعادة كلمة المرور
+    const openForgotBtn = document.getElementById('btn_open_forgot_modal');
+    if (openForgotBtn) {
+        openForgotBtn.addEventListener('click', () => openForgotPasswordModal());
+    }
+
+    document.querySelectorAll('.btn-close-forgot-modal').forEach(btn => {
+        btn.addEventListener('click', () => closeForgotPasswordModal());
+    });
+
+    document.querySelectorAll('.btn-close-update-pwd-modal').forEach(btn => {
+        btn.addEventListener('click', () => closeUpdatePasswordModal());
+    });
+
+    const sendResetBtn = document.getElementById('btn_send_reset_password');
+    if (sendResetBtn) {
+        sendResetBtn.addEventListener('click', () => handleForgotPasswordRequest());
+    }
+
+    const saveNewPwdBtn = document.getElementById('btn_save_new_password');
+    if (saveNewPwdBtn) {
+        saveNewPwdBtn.addEventListener('click', () => handleUpdatePasswordSubmit());
+    }
+
+    tbody.addEventListener('click', (e) => {
             const viewBtn = e.target.closest('.btn-view-sub');
             if (viewBtn) {
                 viewSubmissionDetails(viewBtn.getAttribute('data-id'), viewBtn.getAttribute('data-type'));
