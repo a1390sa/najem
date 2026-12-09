@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>منصة إدارة المعرفة التفاعلية | Dynamic Forms</title>
+    <title>منصة نجم لإدارة المعرفة | مؤسسة غيث</title>
     <!-- خط Cairo من Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,6 +16,84 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.48.1/dist/umd/supabase.js" integrity="sha384-Tgoms7a53eyQOCcKXlBrA1X967mm3BHK43f3979dACl74tZlLW+O85pmfCuhfUtx" crossorigin="anonymous"></script>
 </head>
 <body>
+
+    <!-- ==================== بوابة الدخول الإلزامية ==================== -->
+    <div id="auth-gate" class="auth-gate active" role="dialog" aria-modal="true" aria-labelledby="gate_title">
+        <div class="gate-card">
+            <div class="gate-brand">
+                <div class="logo-icon">KM</div>
+                <div>
+                    <h1 id="gate_title">منصة نجم لإدارة المعرفة</h1>
+                    <p>مؤسسة غيث الخيرية — للموظفين المعتمدين فقط</p>
+                </div>
+            </div>
+
+            <div class="gate-tabs">
+                <button type="button" class="gate-tab active" data-panel="gate-panel-login">تسجيل الدخول</button>
+                <button type="button" class="gate-tab" data-panel="gate-panel-signup">حساب جديد</button>
+            </div>
+
+            <div id="gate-panel-login" class="gate-panel">
+                <form id="gate_login_form">
+                    <div class="form-group">
+                        <label for="gate_login_email">البريد الإلكتروني</label>
+                        <input type="email" id="gate_login_email" required autocomplete="email" placeholder="name@hcharity.org" dir="ltr">
+                    </div>
+                    <div class="form-group">
+                        <label for="gate_login_password">كلمة المرور</label>
+                        <input type="password" id="gate_login_password" required autocomplete="current-password">
+                    </div>
+                    <div id="gate_login_error" class="gate-error"></div>
+                    <button type="submit" class="btn btn-primary gate-submit">دخول</button>
+                    <button type="button" id="btn_gate_forgot" class="gate-link">نسيت كلمة المرور؟</button>
+                </form>
+            </div>
+
+            <div id="gate-panel-signup" class="gate-panel" style="display:none">
+                <form id="gate_signup_form">
+                    <div class="form-group">
+                        <label for="gate_signup_name">الاسم الكامل</label>
+                        <input type="text" id="gate_signup_name" required autocomplete="name" placeholder="كما يظهر في سجلات المؤسسة">
+                        <small class="gate-hint">يُستخدم الاسم لإسناد المهام المعرفية التي تخصك تلقائيًا.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="gate_signup_email">البريد الإلكتروني للعمل</label>
+                        <input type="email" id="gate_signup_email" required autocomplete="email" placeholder="name@hcharity.org" dir="ltr">
+                        <small class="gate-hint">حسابات نطاق المؤسسة تُفعَّل تلقائيًا بعد تأكيد البريد، وغيرها تنتظر اعتماد المدير.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="gate_signup_password">كلمة المرور (8 أحرف على الأقل)</label>
+                        <input type="password" id="gate_signup_password" required minlength="8" autocomplete="new-password">
+                    </div>
+                    <div class="form-group">
+                        <label for="gate_signup_password2">تأكيد كلمة المرور</label>
+                        <input type="password" id="gate_signup_password2" required minlength="8" autocomplete="new-password">
+                    </div>
+                    <div id="gate_signup_error" class="gate-error"></div>
+                    <button type="submit" class="btn btn-primary gate-submit">إنشاء الحساب</button>
+                </form>
+            </div>
+
+            <div id="gate-panel-signup-done" class="gate-panel gate-message" style="display:none">
+                <div class="gate-icon">📩</div>
+                <p id="gate_signup_done_note"></p>
+                <button type="button" id="btn_gate_back_login" class="btn btn-secondary">العودة لتسجيل الدخول</button>
+            </div>
+
+            <div id="gate-panel-pending" class="gate-panel gate-message" style="display:none">
+                <div class="gate-icon">⏳</div>
+                <h3>حسابك بانتظار الاعتماد</h3>
+                <p>الحساب <strong id="gate_pending_email" dir="ltr"></strong> مسجّل، لكنه لم يُعتمد بعد كحساب موظف. تواصل مع مدير المنصة لتفعيله.</p>
+                <button type="button" class="btn btn-secondary btn-gate-logout">تسجيل الخروج</button>
+            </div>
+
+            <div id="gate-panel-error" class="gate-panel gate-message" style="display:none">
+                <div class="gate-icon">⚠️</div>
+                <h3>تعذر الاتصال بالخادم</h3>
+                <p>تحقق من اتصالك بالإنترنت ثم أعد تحميل الصفحة.</p>
+            </div>
+        </div>
+    </div>
 
     <div class="app-container">
         
@@ -36,16 +114,22 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a data-target="tasks-page">
+                        <span>✅</span> مهامي المعرفية
+                        <span id="nav_tasks_badge" class="nav-badge" style="display:none">0</span>
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a data-target="forms-page">
                         <span>📝</span> تعبئة النماذج المعرفية
                     </a>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item" data-requires="reviewer" style="display:none">
                     <a data-target="admin-page">
                         <span>📂</span> لوحة إدارة الطلبات
                     </a>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item" data-requires="reviewer" style="display:none">
                     <a data-target="db-schema-page">
                         <span>💾</span> مخطط قاعدة البيانات
                     </a>
@@ -159,6 +243,12 @@
 
                 <!-- ==================== صفحة تعبئة النماذج ==================== -->
                 <section id="forms-page" class="app-page">
+
+                    <div id="active_task_banner" class="task-banner" style="display:none">
+                        <span class="banner-icon">✅</span>
+                        <span class="banner-text"></span>
+                        <button type="button" id="btn_cancel_task" class="btn btn-secondary btn-sm">إلغاء ربط المهمة</button>
+                    </div>
                     
                     <!-- شريط تحديد النموذج للتعبئة -->
                     <div class="form-selector-bar" style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
@@ -812,6 +902,76 @@
 
 
                 <!-- ==================== صفحة لوحة الإدارة ==================== -->
+                <!-- ==================== صفحة المهام المعرفية ==================== -->
+                <section id="tasks-page" class="app-page">
+                    <div class="page-intro">
+                        <h3>مهامي المعرفية</h3>
+                        <p>مهام تولّدها المنصة تلقائيًا كل يوم لرعاية المعرفة الضمنية: توثيق ما في الخبرة، وتسجيل الدروس بعد انتهاء المشاريع، ومراجعة الوثائق عند حلول موعدها. تُغلق المهمة تلقائيًا عند إرسال النموذج المرتبط بها، وتُصعَّد إلى مدير المعرفة إذا تأخرت أكثر من سبعة أيام.</p>
+                    </div>
+                    <div id="my_tasks_list" class="task-grid">
+                        <div class="empty-state">جاري التحميل...</div>
+                    </div>
+
+                    <div data-requires="reviewer" style="display:none">
+                        <div class="section-head">
+                            <h3>لوحة الالتزام المعرفي</h3>
+                            <button type="button" id="btn_run_generator" class="btn btn-secondary btn-sm">🔄 توليد المهام الآن</button>
+                        </div>
+                        <div class="kpi-row">
+                            <div class="kpi"><span class="kpi-num" id="kpi_tasks_open">0</span><span class="kpi-label">مهام مفتوحة</span></div>
+                            <div class="kpi kpi-warn"><span class="kpi-num" id="kpi_tasks_overdue">0</span><span class="kpi-label">متأخرة</span></div>
+                            <div class="kpi kpi-danger"><span class="kpi-num" id="kpi_tasks_escalated">0</span><span class="kpi-label">مصعّدة (+7 أيام)</span></div>
+                            <div class="kpi kpi-ok"><span class="kpi-num" id="kpi_tasks_done">0</span><span class="kpi-label">منجزة خلال 30 يومًا</span></div>
+                        </div>
+                        <div class="table-container">
+                            <table class="admin-table">
+                                <thead><tr><th>الإدارة</th><th>مفتوحة</th><th>متأخرة</th><th>مصعّدة</th><th>منجزة (30 يومًا)</th><th>غير مسندة</th><th>نسبة الالتزام</th></tr></thead>
+                                <tbody id="compliance_body"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="section-head">
+                            <h3>جميع المهام <small class="muted">(<span id="all_tasks_count">0</span>)</small></h3>
+                            <div class="filter-inline">
+                                <select id="tasks_filter_status">
+                                    <option value="open">المفتوحة</option><option value="done">المنجزة</option>
+                                    <option value="dismissed">المعفاة</option><option value="all">الكل</option>
+                                </select>
+                                <select id="tasks_filter_type">
+                                    <option value="all">كل الأنواع</option>
+                                    <option value="document_tacit">توثيق معرفة ضمنية</option>
+                                    <option value="lessons_learned">دروس مستفادة</option>
+                                    <option value="review_overdue">مراجعة وثيقة متأخرة</option>
+                                    <option value="knowledge_transfer">نقل معرفة</option>
+                                </select>
+                                <select id="tasks_filter_assign">
+                                    <option value="all">المسندة وغير المسندة</option>
+                                    <option value="unassigned">غير المسندة فقط</option>
+                                    <option value="assigned">المسندة فقط</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="table-container">
+                            <table class="admin-table">
+                                <thead><tr><th>النوع</th><th>المهمة</th><th>الإدارة</th><th>المسؤول / الإسناد</th><th>الاستحقاق</th><th>الحالة</th><th></th></tr></thead>
+                                <tbody id="all_tasks_body"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="card transfer-card">
+                            <h4>📦 فتح حزمة نقل معرفة (مغادرة أو انتقال موظف)</h4>
+                            <p class="muted">تُنشئ مهمة إلزامية عالية الأولوية تستحق قبل آخر يوم عمل بثلاثة أيام: حصر العمليات، وتوثيق أهمها، وتسجيل الدروس، وتسمية خلف لكل عملية.</p>
+                            <form id="transfer_form" class="form-grid" style="gap:12px">
+                                <div class="form-group"><label for="transfer_name">اسم الموظف</label><input type="text" id="transfer_name" required></div>
+                                <div class="form-group"><label for="transfer_dept">الإدارة</label><input type="text" id="transfer_dept"></div>
+                                <div class="form-group"><label for="transfer_day">آخر يوم عمل</label><input type="date" id="transfer_day" required></div>
+                                <div class="form-group"><label for="transfer_user">حساب الموظف</label><select id="transfer_user"></select></div>
+                                <div><button type="submit" class="btn btn-primary">فتح الحزمة</button></div>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
                 <section id="admin-page" class="app-page">
                     
                     <!-- بطاقة تسجيل دخول المراجعين المعرفيين (C-02 Admin Auth) -->
@@ -858,28 +1018,10 @@
                             <button id="btn_admin_logout" class="btn btn-danger" style="padding: 6px 16px; font-size: 13px;">🚪 تسجيل الخروج</button>
                         </div>
 
-                        <!-- إعدادات الاتصال بـ Supabase -->
-                        <div class="card" style="border-color: var(--accent-color); background-color: #f0f9ff; margin-bottom: 24px;">
-                            <h4 style="color: var(--primary-color); font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-                                <span>⚙️</span> إعدادات الربط السحابي مع Supabase
-                            </h4>
-                            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-                                لربط المنصة سحابياً مع Supabase وحفظ البيانات في قاعدة بيانات حقيقية بدلاً من ذاكرة المتصفح المحلية، يرجى إدخال بيانات مشروعك هنا:
-                            </p>
-                            <div class="form-grid" style="gap: 16px; margin-bottom: 16px;">
-                                <div class="form-group">
-                                    <label for="settings_sb_url" style="font-size: 13px;">رابط مشروع Supabase (Supabase URL):</label>
-                                    <input type="text" id="settings_sb_url" placeholder="https://xxxxxxxx.supabase.co" style="padding: 8px 12px; font-size: 13px;">
-                                </div>
-                                <div class="form-group">
-                                    <label for="settings_sb_key" style="font-size: 13px;">المفتاح العام (Anon Key):</label>
-                                    <input type="text" id="settings_sb_key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." style="padding: 8px 12px; font-size: 13px;">
-                                </div>
-                            </div>
-                            <div style="display: flex; gap: 12px;">
-                                <button class="btn btn-primary" id="btn_save_supabase_connection" style="padding: 8px 16px; font-size: 13px;">💾 حفظ واختبار الاتصال السحابي</button>
-                                <button class="btn btn-danger" id="btn_disconnect_supabase" style="padding: 8px 16px; font-size: 13px;">🔌 قطع الاتصال (العودة للمحلي)</button>
-                            </div>
+                        <!-- طابور المراجعة -->
+                        <div class="kpi-row">
+                            <div class="kpi kpi-warn"><span class="kpi-num" id="stats_pending_review">0</span><span class="kpi-label">بانتظار المراجعة</span></div>
+                            <div class="kpi kpi-ok"><span class="kpi-num" id="stats_approved_count">0</span><span class="kpi-label">معتمد ومنشور</span></div>
                         </div>
 
                         <!-- لوحة المؤشرات والإحصائيات التنفيذية لنماذج المعرفة -->
@@ -991,29 +1133,68 @@
                                     <option value="form5">نموذج 5: خطة المشروع</option>
                                 </select>
                                 
+                                <label for="admin_filter_review" style="font-size: 13px;">المراجعة:</label>
+                                <select id="admin_filter_review" style="width: auto; padding: 8px 12px;">
+                                    <option value="all">الكل</option>
+                                    <option value="pending">بانتظار المراجعة</option>
+                                    <option value="approved">معتمد</option>
+                                    <option value="needs_info">يحتاج استكمال</option>
+                                    <option value="rejected">مرفوض</option>
+                                </select>
+                                <select id="admin_filter_source" style="width: auto; padding: 8px 12px;" aria-label="طريقة الإدخال">
+                                    <option value="all">كل المصادر</option>
+                                    <option value="auto">أرشفة آلية</option>
+                                    <option value="manual">إدخال يدوي</option>
+                                </select>
+                                <span id="category_filter_box" style="display:none">
+                                    <select id="admin_filter_category" style="width: auto; padding: 8px 12px;" aria-label="تصنيف النموذج 5">
+                                        <option value="all">كل تصنيفات النموذج 5</option>
+                                        <option value="km_project">مشاريع إدارة المعرفة</option>
+                                        <option value="internal_initiative">مبادرات داخلية</option>
+                                        <option value="funded_project">مشاريع ممولة / اتفاقيات</option>
+                                        <option value="grant_proposal">مقترحات منح واردة</option>
+                                        <option value="unclassified">غير مصنف</option>
+                                        <option value="duplicates">المكررات المحتملة فقط</option>
+                                    </select>
+                                </span>
+                                <button class="btn btn-secondary" id="btn_bulk_approve">✔️ اعتماد المحدد</button>
                                 <button class="btn btn-success" id="btn_export_excel">
                                     <span>📥</span> تصدير إلى Excel
                                 </button>
                             </div>
                         </div>
 
+                        <p class="muted" style="margin:8px 0">النتائج: <strong id="admin_filtered_count">—</strong></p>
                         <!-- جدول عرض الطلبات المرسلة -->
                         <div class="table-container">
                             <table class="admin-table">
                                 <thead>
                                     <tr>
-                                        <th style="width: 12%;">الرقم المرجعي</th>
-                                        <th style="width: 18%;">نوع النموذج</th>
-                                        <th style="width: 20%;">الإدارة / القسم</th>
-                                        <th style="width: 26%;">عنوان المعرفة / العملية</th>
-                                        <th style="width: 12%;">تاريخ التقديم</th>
-                                        <th style="width: 12%;">العمليات</th>
+                                        <th style="width: 3%;"><input type="checkbox" id="select_all_rows" aria-label="تحديد الكل"></th>
+                                        <th style="width: 11%;">الرقم المرجعي</th>
+                                        <th style="width: 13%;">النموذج</th>
+                                        <th style="width: 14%;">الإدارة / القسم</th>
+                                        <th style="width: 27%;">العنوان والمصدر</th>
+                                        <th style="width: 8%;">التاريخ</th>
+                                        <th style="width: 9%;">المراجعة</th>
+                                        <th style="width: 15%;">الإجراءات</th>
                                     </tr>
                                 </thead>
                                 <tbody id="admin_table_body">
                                     <!-- سيتم ملؤها ديناميكياً بجافا سكريبت -->
                                 </tbody>
                             </table>
+                        </div>
+
+                        <div class="card" data-requires="admin" style="display:none; margin-top:24px">
+                            <h4>👥 المستخدمون والأدوار</h4>
+                            <p class="muted">حسابات نطاق المؤسسة تُفعَّل موظفًا تلقائيًا. الحسابات الأخرى تبقى «بانتظار الاعتماد» حتى تغيّر دورها هنا. المراجع يرى كل السجلات ويعتمدها ويسند المهام.</p>
+                            <div class="table-container">
+                                <table class="admin-table">
+                                    <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>تاريخ التسجيل</th><th>آخر دخول</th></tr></thead>
+                                    <tbody id="users_body"></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -1405,5 +1586,6 @@
 
     <!-- ملف الجافا سكريبت الرئيسي -->
     <script src="app.js"></script>
+    <script src="platform.js"></script>
 </body>
 </html>

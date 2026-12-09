@@ -153,23 +153,31 @@ async function initApp() {
     
     // محاولة ربط قاعدة بيانات Supabase
     tryConnectSupabase();
-    
-    // فحص مصادقة المراجعين واستعراض البيانات
-    await checkAdminSession();
+    setupPlatformListeners();
+
+    // بوابة الدخول الإلزامية: لا يُعرض شيء من المنصة قبل التحقق من حساب الموظف ودوره
+    const authorized = await initAuthGate();
+    if (!authorized) return;
+
     setupAdminControls();
+    if (isReviewerRole()) await checkAdminSession();
+    await renderTasksPage();
+
+    // إذا كانت لدى الموظف مهام معرفية مفتوحة، تُعرض له أولًا
+    const openTasks = Number(document.getElementById('nav_tasks_badge')?.textContent || 0);
+    if (openTasks > 0) {
+        document.querySelector('[data-target="tasks-page"]')?.click();
+        showToast(`لديك ${openTasks} مهمة معرفية مفتوحة`, 'warning');
+    }
 }
 
 // 1. نظام الاتصال السحابي بـ Supabase مع الفولباك المحلي
 function tryConnectSupabase() {
-    // 1. جلب المفاتيح من localStorage أولاً
-    let url = localStorage.getItem('sb_url');
-    let key = localStorage.getItem('sb_key');
-    
-    // 2. الفولباك إلى ملف config.js
-    if ((!url || !key) && window.SUPABASE_CONFIG) {
-        url = window.SUPABASE_CONFIG.url;
-        key = window.SUPABASE_CONFIG.anonKey;
-    }
+    // المفاتيح تُقرأ من config.js فقط (لا يُسمح بتغيير قاعدة البيانات من المتصفح)
+    localStorage.removeItem('sb_url');
+    localStorage.removeItem('sb_key');
+    const url = window.SUPABASE_CONFIG?.url;
+    const key = window.SUPABASE_CONFIG?.anonKey;
     
     // تعبئة حقول الإعدادات في لوحة الإدارة إذا كانت موجودة
     const urlInput = document.getElementById('settings_sb_url');
@@ -183,12 +191,15 @@ function tryConnectSupabase() {
 
             // الاستماع لأحداث استعادة كلمة المرور
             supabaseClient.auth.onAuthStateChange((event, session) => {
+                if (event === 'SIGNED_OUT') {
+                    window.location.reload();
+                    return;
+                }
                 if (event === 'PASSWORD_RECOVERY') {
                     const updateModal = document.getElementById('update-password-modal');
                     if (updateModal) {
                         updateModal.classList.add('active');
-                        const adminNav = document.querySelector('[data-target="admin-page"]');
-                        if (adminNav) adminNav.click();
+                        document.getElementById('auth-gate')?.classList.remove('active');
                     }
                 }
             });
@@ -295,9 +306,13 @@ function setupNavigation() {
                 }
             });
 
-            // إذا دخلنا صفحة الإدارة، نقوم بتحديث الجدول
-            if (targetPage === 'admin-page') {
+            // تحديث محتوى الصفحة عند الدخول إليها
+            if (targetPage === 'admin-page' && isReviewerRole()) {
                 await renderAdminSubmissions();
+                await renderUsersTable();
+            }
+            if (targetPage === 'tasks-page') {
+                await renderTasksPage();
             }
         });
     });
@@ -1067,134 +1082,80 @@ async function generateNextReferenceId() {
 }
 
 // 12. إرسال البيانات الفعلي وتخزينها في قاعدة البيانات (سحابياً بـ Supabase أو محلياً)
+// بناء كائن تفاصيل النموذج الحالي من حقول الواجهة
+function buildActiveFormDetail() {
+    const val = (id) => document.getElementById(id)?.value ?? '';
+    const radio = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value ?? null;
+    switch (currentActiveForm) {
+        case 'form1': return {
+            department_name: val('f1_dept'), process_name: val('f1_process'),
+            knowledge_type: radio('f1_know_type'), knowledge_owner_name: val('f1_expert_name'),
+            knowledge_owner_job: val('f1_expert_job'), storage_location: val('f1_storage'),
+            risk_level: radio('f1_risk'), documentation_status: radio('f1_doc_status'), team_notes: val('f1_notes')
+        };
+        case 'form2': return {
+            knowledge_title: val('f2_title'), reference_code: val('f2_code'), owning_department: val('f2_dept'),
+            expert_name: val('f2_expert_name'), expert_signature: val('f2_expert_sig'), expert_date: val('f2_expert_date'),
+            objective: val('f2_goal'), application_scope: val('f2_scope'), input_requirements: val('f2_inputs'),
+            associated_tools: val('f2_tools'), expert_tips: val('f2_tips'), next_review_date: val('f2_review_date')
+        };
+        case 'form3': return {
+            asset_name: val('f3_asset'), assessor_name: val('f3_assessor'), assessment_date: val('f3_date'),
+            accuracy_score: ratingValues.f3_acc, completeness_score: ratingValues.f3_comp,
+            clarity_score: ratingValues.f3_clarity, recency_score: ratingValues.f3_recency,
+            accessibility_score: ratingValues.f3_access,
+            total_score: parseInt(val('f3_total_score_display'), 10) || null,
+            accreditation_decision: val('f3_decision_display'), assessor_notes: val('f3_notes')
+        };
+        case 'form4': return {
+            project_name: val('f4_name'), closure_date: val('f4_close_date'), team_leader: val('f4_leader'),
+            planned_goals: val('f4_planned'), actual_results: val('f4_actual'), root_cause_difference: val('f4_reason'),
+            lesson_learned: val('f4_lesson'), future_recommendation: val('f4_rec'),
+            recommendation_owner: val('f4_owner'), closure_status: radio('f4_status')
+        };
+        case 'form5': return {
+            project_name: val('f5_name'), project_manager: val('f5_manager'),
+            expected_start_date: val('f5_start'), target_end_date: val('f5_end'), expected_outputs: val('f5_goals'),
+            requirements_analysis_date: val('f5_date_analysis'), development_automation_date: val('f5_date_dev'),
+            beta_testing_date: val('f5_date_test'), launch_training_date: val('f5_date_launch'),
+            required_resources: val('f5_resources'), expected_risks: val('f5_risks'),
+            current_progress_percentage: parseInt(val('f5_progress'), 10) || 0, project_status: radio('f5_status')
+        };
+    }
+    return {};
+}
+
 async function submitActiveForm() {
-    const id = await generateNextReferenceId();
-    
-    // إرسال البيانات سحابياً إذا كان العميل متصلاً
+    let id = null;
+
+    // الإرسال السحابي: معاملة واحدة في قاعدة البيانات (رقم مرجعي ذري + السجل + التفاصيل)
     if (supabaseClient) {
-        showToast("جاري حفظ الطلب سحابياً في Supabase...", "info");
+        showToast("جاري حفظ الطلب...", "info");
         try {
-            // 1. إضافة المعرف وجدول التقديم الأساسي
-            const { error: masterErr } = await supabaseClient.from('submissions').insert({
-                id: id,
-                form_type: currentActiveForm,
-                status: 'submitted'
+            const raw = buildActiveFormDetail();
+            const detail = {};
+            Object.entries(raw).forEach(([k, v]) => { detail[k] = (typeof v === 'string' && v.trim() === '') ? null : v; });
+            const steps = currentActiveForm === 'form2' ? form2StepsList.filter(s => s.trim() !== '') : [];
+
+            const { data, error } = await supabaseClient.rpc('submit_knowledge', {
+                p_form_type: currentActiveForm,
+                p_detail: detail,
+                p_steps: steps,
+                p_task_id: activeTaskContext ? Number(activeTaskContext.id) : null
             });
-            if (masterErr) throw masterErr;
-            
-            // 2. تعبئة تفاصيل الجدول الخاص بالنموذج
-            if (currentActiveForm === 'form1') {
-                const detail = {
-                    id: id,
-                    department_name: document.getElementById('f1_dept').value,
-                    process_name: document.getElementById('f1_process').value,
-                    knowledge_type: document.querySelector(`input[name="f1_know_type"]:checked`).value,
-                    knowledge_owner_name: document.getElementById('f1_expert_name').value,
-                    knowledge_owner_job: document.getElementById('f1_expert_job').value,
-                    storage_location: document.getElementById('f1_storage').value,
-                    risk_level: document.querySelector(`input[name="f1_risk"]:checked`).value,
-                    documentation_status: document.querySelector(`input[name="f1_doc_status"]:checked`).value,
-                    team_notes: document.getElementById('f1_notes').value
-                };
-                const { error } = await supabaseClient.from('form1_critical_processes').insert(detail);
-                if (error) throw error;
-            } 
-            else if (currentActiveForm === 'form2') {
-                const detail = {
-                    id: id,
-                    knowledge_title: document.getElementById('f2_title').value,
-                    reference_code: document.getElementById('f2_code').value,
-                    owning_department: document.getElementById('f2_dept').value,
-                    expert_name: document.getElementById('f2_expert_name').value,
-                    expert_signature: document.getElementById('f2_expert_sig').value,
-                    expert_date: document.getElementById('f2_expert_date').value,
-                    objective: document.getElementById('f2_goal').value,
-                    application_scope: document.getElementById('f2_scope').value,
-                    input_requirements: document.getElementById('f2_inputs').value,
-                    associated_tools: document.getElementById('f2_tools').value,
-                    expert_tips: document.getElementById('f2_tips').value,
-                    next_review_date: document.getElementById('f2_review_date').value
-                };
-                const { error } = await supabaseClient.from('form2_knowledge_documentation').insert(detail);
-                if (error) throw error;
-                
-                // حفظ الخطوات الإجرائية في الجدول الفرعي
-                const stepsRecords = form2StepsList
-                    .filter(s => s.trim() !== '')
-                    .map((step, idx) => ({
-                        form2_id: id,
-                        step_number: idx + 1,
-                        step_details: step
-                    }));
-                
-                if (stepsRecords.length > 0) {
-                    const { error: stepsErr } = await supabaseClient.from('form2_steps').insert(stepsRecords);
-                    if (stepsErr) throw stepsErr;
-                }
-            } 
-            else if (currentActiveForm === 'form3') {
-                const detail = {
-                    id: id,
-                    asset_name: document.getElementById('f3_asset').value,
-                    assessor_name: document.getElementById('f3_assessor').value,
-                    assessment_date: document.getElementById('f3_date').value,
-                    accuracy_score: ratingValues.f3_acc,
-                    completeness_score: ratingValues.f3_comp,
-                    clarity_score: ratingValues.f3_clarity,
-                    recency_score: ratingValues.f3_recency,
-                    accessibility_score: ratingValues.f3_access,
-                    total_score: parseInt(document.getElementById('f3_total_score_display').value, 10),
-                    accreditation_decision: document.getElementById('f3_decision_display').value,
-                    assessor_notes: document.getElementById('f3_notes').value
-                };
-                const { error } = await supabaseClient.from('form3_quality_assessment').insert(detail);
-                if (error) throw error;
-            } 
-            else if (currentActiveForm === 'form4') {
-                const detail = {
-                    id: id,
-                    project_name: document.getElementById('f4_name').value,
-                    closure_date: document.getElementById('f4_close_date').value,
-                    team_leader: document.getElementById('f4_leader').value,
-                    planned_goals: document.getElementById('f4_planned').value,
-                    actual_results: document.getElementById('f4_actual').value,
-                    root_cause_difference: document.getElementById('f4_reason').value,
-                    lesson_learned: document.getElementById('f4_lesson').value,
-                    future_recommendation: document.getElementById('f4_rec').value,
-                    recommendation_owner: document.getElementById('f4_owner').value,
-                    closure_status: document.querySelector(`input[name="f4_status"]:checked`).value
-                };
-                const { error } = await supabaseClient.from('form4_lessons_learned').insert(detail);
-                if (error) throw error;
-            } 
-            else if (currentActiveForm === 'form5') {
-                const detail = {
-                    id: id,
-                    project_name: document.getElementById('f5_name').value,
-                    project_manager: document.getElementById('f5_manager').value,
-                    expected_start_date: document.getElementById('f5_start').value,
-                    target_end_date: document.getElementById('f5_end').value,
-                    expected_outputs: document.getElementById('f5_goals').value,
-                    requirements_analysis_date: document.getElementById('f5_date_analysis').value,
-                    development_automation_date: document.getElementById('f5_date_dev').value,
-                    beta_testing_date: document.getElementById('f5_date_test').value,
-                    launch_training_date: document.getElementById('f5_date_launch').value,
-                    required_resources: document.getElementById('f5_resources').value,
-                    expected_risks: document.getElementById('f5_risks').value,
-                    current_progress_percentage: parseInt(document.getElementById('f5_progress').value, 10),
-                    project_status: document.querySelector(`input[name="f5_status"]:checked`).value
-                };
-                const { error } = await supabaseClient.from('form5_strategic_project_plan').insert(detail);
-                if (error) throw error;
-            }
-            
-            showToast(`تم إرسال وحفظ الطلب سحابياً برقم مرجعي: ${id}`, 'success');
+            if (error) throw error;
+            id = data;
+            showToast(activeTaskContext
+                ? `تم الحفظ برقم ${id} وأُغلقت المهمة المعرفية ✔️`
+                : `تم إرسال وحفظ الطلب برقم مرجعي: ${id}`, 'success');
+            clearTaskContext();
         } catch (err) {
             console.error("Supabase Save Error:", err);
-            showToast("فشل الحفظ في السحابة، يرجى فحص إعدادات الاتصال أو الجداول", "danger");
+            showToast("فشل الحفظ: " + (err.message || 'تحقق من الاتصال وصلاحية حسابك'), "danger");
             return; // إيقاف العملية
         }
     } else {
+        id = await generateNextReferenceId();
         // الفولباك المحلي لحفظ البيانات في LocalStorage
         const submissions = JSON.parse(localStorage.getItem('km_submissions'));
         const submissionData = {
@@ -1241,112 +1202,151 @@ async function submitActiveForm() {
     closeReviewModal();
     resetFormInputs(currentActiveForm);
     updateProgress(currentActiveForm);
-    await renderAdminSubmissions();
+    if (typeof isReviewerRole === 'function' && isReviewerRole()) await renderAdminSubmissions();
+    if (typeof renderTasksPage === 'function') await renderTasksPage();
 }
 
 // 13. لوحة الإدارة: عرض الطلبات سحابياً أو محلياً مع الإحصائيات الشاملة والبحث والتصفية
+// جلب كل السجلات على دفعات (Supabase يعيد 1000 صف كحد أقصى في الطلب الواحد)
+const SUBMISSIONS_SELECT = `
+    id, form_type, status, created_at, ingest_method, source_path, review_status, review_note,
+    form1_critical_processes(department_name, process_name),
+    form2_knowledge_documentation(owning_department, knowledge_title),
+    form3_quality_assessment(asset_name, assessor_name),
+    form4_lessons_learned(project_name, team_leader),
+    form5_strategic_project_plan(project_name, project_manager, record_category, possible_duplicate_of)
+`;
+
+async function fetchAllSubmissions() {
+    const pageSize = 1000;
+    let from = 0, all = [];
+    while (true) {
+        const { data, error } = await supabaseClient
+            .from('submissions')
+            .select(SUBMISSIONS_SELECT)
+            .order('created_at', { ascending: false })
+            .range(from, from + pageSize - 1);
+        if (error) throw error;
+        all = all.concat(data || []);
+        if (!data || data.length < pageSize) break;
+        from += pageSize;
+    }
+    return all;
+}
+
 async function renderAdminSubmissions() {
     const searchQuery = document.getElementById('admin_search')?.value.trim().toLowerCase() || "";
     const filterFormType = document.getElementById('admin_filter_form')?.value || "all";
+    const filterReview = document.getElementById('admin_filter_review')?.value || "all";
+    const filterSource = document.getElementById('admin_filter_source')?.value || "all";
+    const filterCategory = document.getElementById('admin_filter_category')?.value || "all";
     const tbody = document.getElementById('admin_table_body');
     if (!tbody) return;
-    
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">جاري تحميل ومعالجة البيانات المعرفية...</td></tr>`;
-    
+    if (typeof isReviewerRole === 'function' && !isReviewerRole()) return;
+
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted);">جاري تحميل ومعالجة البيانات المعرفية...</td></tr>`;
+
     let submissions = [];
-    
     if (supabaseClient) {
         try {
-            // جلب البيانات مع التفاصيل العلائقية من الجداول الفرعية (الإدارة، العنوان، المحتوى)
-            const { data, error } = await supabaseClient
-                .from('submissions')
-                .select(`
-                    id,
-                    form_type,
-                    status,
-                    created_at,
-                    form1_critical_processes(department_name, process_name),
-                    form2_knowledge_documentation(owning_department, knowledge_title),
-                    form3_quality_assessment(asset_name, assessor_name),
-                    form4_lessons_learned(project_name, team_leader),
-                    form5_strategic_project_plan(project_name, project_manager)
-                `)
-                .order('created_at', { ascending: false });
-                
-            if (error) throw error;
-            submissions = (data || []).filter(s => s.id !== 'SECVERIFY-DELETEME-001');
+            submissions = await fetchAllSubmissions();
         } catch (err) {
             console.error("Supabase relational load error:", err);
-            showToast("حدث خطأ أثناء جلب البيانات من السحابة، تم التحويل للعرض المحلي", "warning");
-            submissions = getLocalSubmissions();
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--danger)">تعذر جلب البيانات: ${escapeHTML(err.message || '')}</td></tr>`;
+            return;
         }
     } else {
         submissions = getLocalSubmissions();
     }
 
-    // تحديث لوحة الإحصائيات والمؤشرات التنفيذية (نحو مستهدف 500 معرفة)
     updateAdminStatistics(submissions);
 
     if (submissions.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">لا توجد طلبات مدخلة حالياً في النظام</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted);">لا توجد طلبات مدخلة حالياً في النظام</td></tr>`;
         return;
     }
-    
-    // تصفية البيانات في جهة العميل (بنوع النموذج والبحث في الرقم المرجعي، الإدارة، واسم العملية)
-    let filtered = submissions.filter(sub => {
+
+    const filtered = submissions.filter(sub => {
         if (filterFormType !== 'all' && sub.form_type !== filterFormType) return false;
-        
+        if (filterReview !== 'all' && (sub.review_status || 'approved') !== filterReview) return false;
+        if (filterSource !== 'all' && (sub.ingest_method || 'manual') !== filterSource) return false;
+        if (filterCategory !== 'all') {
+            const f5 = sub.form5_strategic_project_plan;
+            if (!f5) return false;
+            if (filterCategory === 'duplicates') { if (!f5.possible_duplicate_of) return false; }
+            else if ((f5.record_category || 'unclassified') !== filterCategory) return false;
+        }
         if (searchQuery) {
             const meta = extractSubmissionMeta(sub);
-            const rawId = (sub.id || '').toLowerCase();
-            const dispId = getDisplayReferenceId(sub.id).toLowerCase();
-            const formTitle = (FORM_NAMES[sub.form_type] || '').toLowerCase();
-            const dept = (meta.dept || '').toLowerCase();
-            const title = (meta.title || '').toLowerCase();
-            
-            return rawId.includes(searchQuery) || 
-                   dispId.includes(searchQuery) || 
-                   formTitle.includes(searchQuery) || 
-                   dept.includes(searchQuery) || 
-                   title.includes(searchQuery);
+            const hay = [sub.id, getDisplayReferenceId(sub.id), FORM_NAMES[sub.form_type], meta.dept, meta.title, sub.source_path]
+                .map(x => (x || '').toLowerCase()).join(' | ');
+            return hay.includes(searchQuery);
         }
         return true;
     });
 
+    const countEl = document.getElementById('admin_filtered_count');
+    if (countEl) countEl.textContent = `${filtered.length} من ${submissions.length}`;
+
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">لا توجد طلبات مطابقة للبحث والتصفية المختارة</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-muted);">لا توجد طلبات مطابقة للبحث والتصفية المختارة</td></tr>`;
         return;
     }
 
+    // عرض أول 300 نتيجة للحفاظ على سرعة الصفحة؛ التصفية والبحث يضيّقان النتائج
+    const MAX_ROWS = 300;
+    const rows = filtered.slice(0, MAX_ROWS);
+    const reviewLabels = { pending: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض', needs_info: 'يحتاج استكمال' };
+    const catLabels = (typeof CATEGORY_LABELS !== 'undefined') ? CATEGORY_LABELS : {};
+
     tbody.innerHTML = "";
-    filtered.forEach(sub => {
+    rows.forEach(sub => {
         const tr = document.createElement('tr');
-        const dateVal = sub.created_at || sub.submitted_at;
-        const formattedDate = new Date(dateVal).toLocaleDateString('ar-EG', {
+        const formattedDate = new Date(sub.created_at || sub.submitted_at).toLocaleDateString('ar-SA-u-ca-gregory', {
             year: 'numeric', month: 'short', day: 'numeric'
         });
         const meta = extractSubmissionMeta(sub);
         const displayId = getDisplayReferenceId(sub.id);
-        
+        const rs = sub.review_status || 'approved';
+        const f5 = sub.form5_strategic_project_plan;
+        const catChip = f5 && f5.record_category
+            ? `<br><span class="cat-chip cat-${escapeHTML(f5.record_category)}">${escapeHTML(catLabels[f5.record_category] || f5.record_category)}</span>` : '';
+        const dupChip = f5 && f5.possible_duplicate_of
+            ? `<span class="dup-chip" title="مكرر محتمل للسجل ${escapeHTML(f5.possible_duplicate_of)}">مكرر محتمل ← ${escapeHTML(f5.possible_duplicate_of)}</span>` : '';
+        const srcLine = sub.source_path
+            ? `<br><small class="src-path" title="${escapeHTML(sub.source_path)}">📁 ${escapeHTML(sub.source_path.split('\\').slice(-2).join(' › '))}</small>` : '';
+
         tr.innerHTML = `
+            <td><input type="checkbox" class="row-select" data-id="${escapeHTML(sub.id)}" ${rs === 'pending' ? '' : 'disabled'}></td>
             <td>
                 <strong style="color: var(--primary-color); font-size: 13px;">${escapeHTML(displayId)}</strong>
                 ${displayId !== sub.id ? `<br><small style="color: var(--text-muted); font-size: 10px;">(${escapeHTML(sub.id)})</small>` : ''}
+                <br><small class="method-chip">${sub.ingest_method === 'auto' ? '🤖 أرشفة آلية' : '✍️ إدخال يدوي'}</small>
             </td>
-            <td><span class="form-badge">${escapeHTML(FORM_NAMES[sub.form_type] || sub.form_type)}</span></td>
+            <td><span class="form-badge">${escapeHTML(FORM_NAMES[sub.form_type] || sub.form_type)}</span>${catChip}</td>
             <td><span class="dept-badge">${escapeHTML(meta.dept)}</span></td>
-            <td><strong>${escapeHTML(meta.title)}</strong></td>
+            <td><strong>${escapeHTML(meta.title)}</strong> ${dupChip}${srcLine}</td>
             <td style="font-size: 12px; color: var(--text-muted);">${escapeHTML(formattedDate)}</td>
+            <td><span class="review-chip review-${escapeHTML(rs)}" title="${escapeHTML(sub.review_note || '')}">${escapeHTML(reviewLabels[rs] || rs)}</span></td>
             <td>
                 <div style="display: flex; gap: 4px; flex-wrap: wrap;">
                     <button class="btn btn-secondary btn-sm btn-view-sub" data-id="${escapeHTML(sub.id)}" data-type="${escapeHTML(sub.form_type)}">عرض</button>
-                    <button class="btn btn-primary btn-sm btn-print-sub" data-id="${escapeHTML(sub.id)}" data-type="${escapeHTML(sub.form_type)}">طباعة PDF</button>
+                    ${rs !== 'approved' ? `<button class="btn btn-success btn-sm btn-review" data-id="${escapeHTML(sub.id)}" data-status="approved">اعتماد</button>` : ''}
+                    ${rs === 'pending' ? `<button class="btn btn-secondary btn-sm btn-review" data-id="${escapeHTML(sub.id)}" data-status="needs_info">استكمال</button>` : ''}
+                    ${rs !== 'rejected' ? `<button class="btn btn-secondary btn-sm btn-review" data-id="${escapeHTML(sub.id)}" data-status="rejected">رفض</button>` : ''}
+                    <button class="btn btn-primary btn-sm btn-print-sub" data-id="${escapeHTML(sub.id)}" data-type="${escapeHTML(sub.form_type)}">PDF</button>
                     <button class="btn btn-danger btn-sm btn-delete-sub" data-id="${escapeHTML(sub.id)}">حذف</button>
                 </div>
             </td>
         `;
         tbody.appendChild(tr);
     });
+
+    if (filtered.length > MAX_ROWS) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td colspan="8" style="text-align:center;color:var(--text-muted)">تُعرض أول ${MAX_ROWS} نتيجة من ${filtered.length}. استخدم البحث أو التصفية لتضييق النتائج.</td>`;
+        tbody.appendChild(tr);
+    }
 }
 
 // دالة حساب وتحديث بطاقات الإحصائيات التنفيذية
@@ -1368,6 +1368,13 @@ function updateAdminStatistics(submissions) {
             distinctDepts.add(meta.dept.trim());
         }
     });
+
+    const pendingCount = submissions.filter(sub => sub.review_status === 'pending').length;
+    const approvedCount = submissions.filter(sub => (sub.review_status || 'approved') === 'approved').length;
+    const elPending = document.getElementById('stats_pending_review');
+    if (elPending) elPending.textContent = pendingCount;
+    const elApproved = document.getElementById('stats_approved_count');
+    if (elApproved) elApproved.textContent = approvedCount;
 
     const elTotal = document.getElementById('stats_total_count');
     if (elTotal) elTotal.textContent = totalCount;
@@ -1666,21 +1673,7 @@ async function exportSubmissionsToExcel() {
     let submissions = [];
     if (supabaseClient) {
         try {
-            const { data } = await supabaseClient
-                .from('submissions')
-                .select(`
-                    id,
-                    form_type,
-                    status,
-                    created_at,
-                    form1_critical_processes(department_name, process_name),
-                    form2_knowledge_documentation(owning_department, knowledge_title),
-                    form3_quality_assessment(asset_name, assessor_name),
-                    form4_lessons_learned(project_name, team_leader),
-                    form5_strategic_project_plan(project_name, project_manager)
-                `)
-                .order('created_at', { ascending: false });
-            submissions = (data || []).filter(s => s.id !== 'SECVERIFY-DELETEME-001');
+            submissions = await fetchAllSubmissions();
         } catch (e) {
             submissions = getLocalSubmissions();
         }
@@ -1694,7 +1687,7 @@ async function exportSubmissionsToExcel() {
     }
     
     let csvContent = "\uFEFF"; // إضافة BOM للغة العربية
-    csvContent += "الرقم المرجعي (التسلسلي),المعرف الأساسي,نوع النموذج,الإدارة / القسم,عنوان المعرفة أو العملية,تاريخ التقديم,الحالة\n";
+    csvContent += "الرقم المرجعي (التسلسلي),المعرف الأساسي,نوع النموذج,الإدارة / القسم,عنوان المعرفة أو العملية,تاريخ التقديم,حالة المراجعة,طريقة الإدخال,تصنيف النموذج 5,الملف المصدر\n";
     
     submissions.forEach(sub => {
         const meta = extractSubmissionMeta(sub);
@@ -1710,7 +1703,10 @@ async function exportSubmissionsToExcel() {
             `"${(meta.dept || '').replace(/"/g, '""')}"`,
             `"${(meta.title || '').replace(/"/g, '""')}"`,
             `"${dateStr}"`,
-            `"${supabaseClient ? 'معتمد سحابياً' : 'محلي'}"`
+            `"${({pending:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض',needs_info:'يحتاج استكمال'})[sub.review_status] || 'معتمد'}"`,
+            `"${sub.ingest_method === 'auto' ? 'أرشفة آلية' : 'يدوي'}"`,
+            `"${sub.form5_strategic_project_plan?.record_category ? (CATEGORY_LABELS[sub.form5_strategic_project_plan.record_category] || '') : ''}"`,
+            `"${(sub.source_path || '').replace(/"/g, '""')}"`
         ];
         csvContent += row.join(",") + "\n";
     });
@@ -1942,60 +1938,15 @@ function showToast(message, type = 'info') {
 // =========================================================================
 
 async function checkAdminSession() {
+    // الدخول يتم عبر بوابة المنصة؛ لوحة الإدارة تظهر للمراجعين والمدير فقط بحسب الدور المخزن في قاعدة البيانات
     const loginCard = document.getElementById('admin-login-card');
     const adminWorkspace = document.getElementById('admin-workspace');
     const userEmailSpan = document.getElementById('admin-user-email');
-    const errorBox = document.getElementById('admin_login_error');
-
-    if (!supabaseClient) {
-        if (loginCard) loginCard.style.display = 'block';
-        if (adminWorkspace) adminWorkspace.style.display = 'none';
-        return;
-    }
-
-    try {
-        const { data: { session } } = await supabaseClient.auth.getSession();
-        if (session && session.user) {
-            // الدفاع بعمق: فحص صلاحيات المراجع is_reviewer
-            let isReviewer = true;
-            try {
-                const { data: profile } = await supabaseClient
-                    .from('profiles')
-                    .select('is_reviewer')
-                    .eq('id', session.user.id)
-                    .single();
-                if (profile && profile.is_reviewer === false) {
-                    isReviewer = false;
-                }
-            } catch (pErr) {
-                // إذا لم يوجد جدول profiles، الاعتماد على المصادقة الناجحة
-                isReviewer = true;
-            }
-
-            if (isReviewer) {
-                if (loginCard) loginCard.style.display = 'none';
-                if (adminWorkspace) adminWorkspace.style.display = 'block';
-                if (userEmailSpan) userEmailSpan.textContent = session.user.email;
-                await renderAdminSubmissions();
-            } else {
-                if (loginCard) loginCard.style.display = 'block';
-                if (adminWorkspace) adminWorkspace.style.display = 'none';
-                if (userEmailSpan) userEmailSpan.textContent = '';
-                if (errorBox) {
-                    errorBox.textContent = 'الحساب الحالي لا يمتلك صلاحية مراجع معتمد (Access Denied: is_reviewer = false)';
-                    errorBox.style.display = 'block';
-                }
-            }
-        } else {
-            if (loginCard) loginCard.style.display = 'block';
-            if (adminWorkspace) adminWorkspace.style.display = 'none';
-            if (userEmailSpan) userEmailSpan.textContent = '';
-        }
-    } catch (e) {
-        console.error("Auth session check error:", e);
-        if (loginCard) loginCard.style.display = 'block';
-        if (adminWorkspace) adminWorkspace.style.display = 'none';
-    }
+    const allowed = typeof isReviewerRole === 'function' && isReviewerRole();
+    if (loginCard) loginCard.style.display = 'none';
+    if (adminWorkspace) adminWorkspace.style.display = allowed ? 'block' : 'none';
+    if (userEmailSpan && currentUser) userEmailSpan.textContent = currentUser.full_name || currentUser.email;
+    if (allowed) await renderAdminSubmissions();
 }
 
 async function handleAdminLogin() {
@@ -2053,11 +2004,8 @@ async function handleAdminLogin() {
 }
 
 async function handleAdminLogout() {
-    if (supabaseClient) {
-        await supabaseClient.auth.signOut();
-    }
-    showToast("تم تسجيل الخروج بنجاح", "info");
-    await checkAdminSession();
+    if (supabaseClient) await supabaseClient.auth.signOut();
+    window.location.reload();
 }
 
 // =========================================================================
@@ -2412,6 +2360,11 @@ function setupDOMEventListeners() {
             const printBtn = e.target.closest('.btn-print-sub');
             if (printBtn) {
                 printSubmissionDirectly(printBtn.getAttribute('data-id'), printBtn.getAttribute('data-type'));
+                return;
+            }
+            const reviewBtn = e.target.closest('.btn-review');
+            if (reviewBtn) {
+                setReviewStatus(reviewBtn.getAttribute('data-id'), reviewBtn.getAttribute('data-status'));
                 return;
             }
             const deleteBtn = e.target.closest('.btn-delete-sub');
