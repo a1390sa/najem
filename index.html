@@ -906,7 +906,7 @@
                 <section id="tasks-page" class="app-page">
                     <div class="page-intro">
                         <h3>مهامي المعرفية</h3>
-                        <p>مهام تولّدها المنصة تلقائيًا كل يوم لرعاية المعرفة الضمنية: توثيق ما في الخبرة، وتسجيل الدروس بعد انتهاء المشاريع، ومراجعة الوثائق عند حلول موعدها. تُغلق المهمة تلقائيًا عند إرسال النموذج المرتبط بها، وتُصعَّد إلى مدير المعرفة إذا تأخرت أكثر من سبعة أيام.</p>
+                        <p>مهام تولّدها المنصة تلقائيًا كل يوم لرعاية المعرفة الضمنية: توثيق ما في الخبرة، وتسجيل الدروس بعد انتهاء المشاريع، ومراجعة الوثائق عند حلول موعدها. تُغلق المهمة تلقائيًا عند إرسال النموذج المرتبط بها، وتُصعَّد إلى مدير المعرفة إذا تأخرت أكثر من سبعة أيام. لكل موظف مهمتان مفتوحتان كحد أقصى، والبقية تُطلق تباعًا بحسب الأولوية.</p>
                     </div>
                     <div id="my_tasks_list" class="task-grid">
                         <div class="empty-state">جاري التحميل...</div>
@@ -925,7 +925,7 @@
                         </div>
                         <div class="table-container">
                             <table class="admin-table">
-                                <thead><tr><th>الإدارة</th><th>مفتوحة</th><th>متأخرة</th><th>مصعّدة</th><th>منجزة (30 يومًا)</th><th>غير مسندة</th><th>نسبة الالتزام</th></tr></thead>
+                                <thead><tr><th>الإدارة</th><th>مفتوحة</th><th>متأخرة</th><th>مصعّدة</th><th>مجدولة</th><th>منجزة (30 يومًا)</th><th>غير مسندة</th><th>نسبة الالتزام</th></tr></thead>
                                 <tbody id="compliance_body"></tbody>
                             </table>
                         </div>
@@ -934,7 +934,7 @@
                             <h3>جميع المهام <small class="muted">(<span id="all_tasks_count">0</span>)</small></h3>
                             <div class="filter-inline">
                                 <select id="tasks_filter_status">
-                                    <option value="open">المفتوحة</option><option value="done">المنجزة</option>
+                                    <option value="open">المفتوحة</option><option value="queued">المجدولة</option><option value="done">المنجزة</option>
                                     <option value="dismissed">المعفاة</option><option value="all">الكل</option>
                                 </select>
                                 <select id="tasks_filter_type">
@@ -1194,6 +1194,17 @@
                                     <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>تاريخ التسجيل</th><th>آخر دخول</th></tr></thead>
                                     <tbody id="users_body"></tbody>
                                 </table>
+                            </div>
+
+                            <div class="invite-box">
+                                <h4>✉️ دعوة موظفين دفعة واحدة</h4>
+                                <p class="muted">سطر لكل موظف بالترتيب: <strong>الاسم الكامل، البريد الرسمي، الإدارة، الدور (اختياري: موظف أو مراجع)</strong>. يُفصل بفاصلة أو بمسافة جدولية (يمكن اللصق من Excel مباشرة). تصل كل موظف رسالة دعوة يعيّن منها كلمة مروره بنفسه.</p>
+                                <textarea id="invite_list" rows="6" dir="rtl" placeholder="فهد بن سعد العتيبي، fahad@hcharity.org، إدارة المنح، موظف&#10;نورة محمد القحطاني، noura@hcharity.org، الموارد البشرية، مراجع"></textarea>
+                                <div style="display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap">
+                                    <button type="button" id="btn_invite" class="btn btn-primary">إرسال الدعوات</button>
+                                    <span id="invite_preview" class="muted"></span>
+                                </div>
+                                <div id="invite_results"></div>
                             </div>
                         </div>
                     </div>

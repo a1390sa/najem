@@ -1618,3 +1618,6 @@ textarea:focus {
 .admin-toolbar .filter-box { flex-wrap: wrap; row-gap: 8px; }
 /* نوافذ استعادة كلمة المرور يجب أن تظهر فوق بوابة الدخول */
 #forgot-password-modal, #update-password-modal { z-index: 3000; }
+.queued-note { grid-column: 1 / -1; background: #f0f9ff; border: 1px solid #bae6fd; color: #075985; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+.invite-box { margin-top: 22px; padding-top: 18px; border-top: 1px dashed #cbd5e1; }
+.invite-box h4 { color: var(--primary-color); margin-bottom: 6px; }

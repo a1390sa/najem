@@ -7,6 +7,9 @@
  * 5) إدارة المستخدمين والأدوار (للمدير)
  */
 
+// رابط الدعوة يصل بـ type=invite في عنوان الصفحة؛ نلتقطه قبل أن تستهلكه مكتبة Supabase
+const pendingInviteSetup = /type=invite/.test(window.location.hash || '');
+
 let currentUser = null;          // { id, email, role, full_name, department }
 let activeTaskContext = null;    // المهمة التي ينفذها الموظف حاليًا
 let staffDirectory = [];         // للمراجعين: قائمة الحسابات لإسناد المهام
@@ -84,6 +87,10 @@ async function initAuthGate() {
 
     gate?.classList.remove('active');
     applyRoleToUI();
+    if (pendingInviteSetup) {
+        document.getElementById('update-password-modal')?.classList.add('active');
+        showToast('مرحبًا بك في المنصة، عيّن كلمة المرور الخاصة بك للمتابعة', 'info');
+    }
     return true;
 }
 
@@ -230,10 +237,15 @@ async function renderTasksPage() {
     myTasks.forEach(t => tasksCache.set(String(t.id), t));
     updateTasksBadge(myTasks);
 
+    let queued = 0;
+    try { const { data } = await supabaseClient.rpc('my_queued_task_count'); queued = Number(data || 0); } catch (e) { /* اختياري */ }
+    const queuedNote = queued > 0
+        ? `<div class="queued-note">📅 لديك ${queued} مهمة معرفية مجدولة لاحقًا؛ تظهر الواحدة منها كلما أنجزت مهمة مفتوحة (بحد أقصى مهمتين في الوقت نفسه).</div>` : '';
+
     if (myBox) {
-        myBox.innerHTML = myTasks.length
+        myBox.innerHTML = (myTasks.length
             ? myTasks.map(t => taskCardHTML(t)).join('')
-            : `<div class="empty-state">لا توجد مهام معرفية مسندة إليك حاليًا. ${currentUser.full_name ? '' : 'أضف اسمك الكامل في حسابك ليُسند إليك ما يخصك.'}</div>`;
+            : `<div class="empty-state">لا توجد مهام معرفية مفتوحة لك حاليًا. ${currentUser.full_name ? '' : 'أضف اسمك الكامل في حسابك ليُسند إليك ما يخصك.'}</div>`) + queuedNote;
     }
 
     if (isReviewerRole()) {
@@ -290,11 +302,11 @@ async function renderAllTasksTable() {
             <td><strong>${escapeHTML(t.title)}</strong>${t.source_id ? `<br><small class="muted">${escapeHTML(t.source_id)}</small>` : ''}</td>
             <td>${escapeHTML(t.department || '—')}</td>
             <td><small class="muted">المسجّل: ${escapeHTML(t.assignee_name || '—')}</small><br>
-                ${t.status === 'open' ? `<select class="task-assign-select" data-task="${t.id}">${options}</select>` : ''}</td>
-            <td class="${left < 0 && t.status === 'open' ? 'text-danger' : ''}">${escapeHTML(formatDateAr(t.due_date))}</td>
-            <td>${t.status === 'open' ? (t.escalation_level >= 2 ? '🔴 مصعّدة' : t.escalation_level === 1 ? '🟠 متأخرة' : '🟢 ضمن المهلة')
+                ${['open','queued'].includes(t.status) ? `<select class="task-assign-select" data-task="${t.id}">${options}</select>` : ''}</td>
+            <td class="${left < 0 && t.status === 'open' ? 'text-danger' : ''}">${t.status === 'queued' ? '<small class="muted">تُحدد عند الإطلاق</small>' : escapeHTML(formatDateAr(t.due_date))}</td>
+            <td>${t.status === 'queued' ? '📅 مجدولة' : t.status === 'open' ? (t.escalation_level >= 2 ? '🔴 مصعّدة' : t.escalation_level === 1 ? '🟠 متأخرة' : '🟢 ضمن المهلة')
                  : t.status === 'done' ? '✅ منجزة' : `⚪ معفاة${t.dismissed_reason ? ': ' + escapeHTML(t.dismissed_reason) : ''}`}</td>
-            <td>${t.status === 'open' ? `<button class="btn btn-secondary btn-sm btn-dismiss-task" data-task="${t.id}">إعفاء</button>` : ''}</td>
+            <td>${['open','queued'].includes(t.status) ? `<button class="btn btn-secondary btn-sm btn-dismiss-task" data-task="${t.id}">إعفاء</button>` : ''}</td>
         </tr>`;
     }).join('') || '<tr><td colspan="7" class="empty-state">لا توجد مهام مطابقة</td></tr>';
 }
@@ -310,9 +322,9 @@ async function renderCompliance() {
         totals.escalated += Number(r.escalated); totals.done += Number(r.done_30d);
         const rate = (Number(r.open_tasks) + Number(r.done_30d)) ? Math.round(Number(r.done_30d) * 100 / (Number(r.open_tasks) + Number(r.done_30d))) : 0;
         return `<tr><td>${escapeHTML(r.department)}</td><td>${r.open_tasks}</td><td class="${r.overdue > 0 ? 'text-warning' : ''}">${r.overdue}</td>
-                <td class="${r.escalated > 0 ? 'text-danger' : ''}">${r.escalated}</td><td>${r.done_30d}</td><td>${r.unassigned}</td>
+                <td class="${r.escalated > 0 ? 'text-danger' : ''}">${r.escalated}</td><td>${r.queued ?? 0}</td><td>${r.done_30d}</td><td>${r.unassigned}</td>
                 <td><div class="mini-bar"><span style="width:${rate}%"></span></div><small>${rate}%</small></td></tr>`;
-    }).join('') || '<tr><td colspan="7" class="empty-state">لا توجد مهام بعد</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="empty-state">لا توجد مهام بعد</td></tr>';
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('kpi_tasks_open', totals.open); set('kpi_tasks_overdue', totals.overdue);
     set('kpi_tasks_escalated', totals.escalated); set('kpi_tasks_done', totals.done);
@@ -426,6 +438,35 @@ async function renderUsersTable() {
         </tr>`).join('');
 }
 
+// دعوة الموظفين
+function parseInviteList(text) {
+    return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+        const parts = line.split(/\t|،|,/).map(x => x.trim());
+        const [full_name = '', email = '', department = '', roleRaw = ''] = parts;
+        const role = /مراجع|reviewer/i.test(roleRaw) ? 'reviewer' : 'employee';
+        return { full_name, email: email.toLowerCase(), department, role };
+    });
+}
+
+async function handleInvite() {
+    const people = parseInviteList(document.getElementById('invite_list').value);
+    if (!people.length) return showToast('الصق قائمة الموظفين أولًا', 'warning');
+    const bad = people.filter(p => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email) || p.full_name.length < 3);
+    if (bad.length) return showToast(`${bad.length} سطر بصيغة غير صحيحة؛ راجع الاسم والبريد`, 'danger');
+    if (!confirm(`إرسال ${people.length} دعوة؟`)) return;
+
+    const btn = document.getElementById('btn_invite'); btn.disabled = true;
+    const { data, error } = await supabaseClient.functions.invoke('admin-invite-users', { body: { people } });
+    btn.disabled = false;
+    const box = document.getElementById('invite_results');
+    if (error) { box.innerHTML = `<div class="gate-error" style="display:block">تعذر الإرسال: ${escapeHTML(error.message)}</div>`; return; }
+    const label = { invited: '✅ أُرسلت الدعوة', exists: 'ℹ️ الحساب موجود (حُدّث الاسم والإدارة)', error: '❌ خطأ' };
+    box.innerHTML = `<table class="admin-table" style="margin-top:12px"><tbody>${data.results.map(r =>
+        `<tr><td dir="ltr" style="text-align:right">${escapeHTML(r.email)}</td><td>${label[r.status] || r.status}${r.error ? ': ' + escapeHTML(r.error) : ''}</td></tr>`).join('')}</tbody></table>`;
+    staffDirectory = [];
+    await renderUsersTable();
+}
+
 // =========================================================================
 // ربط الأحداث
 // =========================================================================
@@ -457,7 +498,7 @@ function setupPlatformListeners() {
     document.getElementById('btn_run_generator')?.addEventListener('click', async () => {
         const { data, error } = await supabaseClient.rpc('run_knowledge_task_generator');
         if (error) return showToast('تعذر التشغيل: ' + error.message, 'danger');
-        showToast(`مهام جديدة: ${data.created} · أُغلقت: ${data.closed}`, 'success');
+        showToast(`مهام جديدة: ${data.created} · أُطلقت: ${data.released ?? 0} · أُغلقت: ${data.closed}`, 'success');
         await renderTasksPage();
     });
     document.getElementById('transfer_form')?.addEventListener('submit', handleTransferSubmit);
@@ -473,6 +514,11 @@ function setupPlatformListeners() {
     });
 
     document.getElementById('btn_bulk_approve')?.addEventListener('click', bulkApproveVisible);
+    document.getElementById('btn_invite')?.addEventListener('click', handleInvite);
+    document.getElementById('invite_list')?.addEventListener('input', (e) => {
+        const n = parseInviteList(e.target.value).length;
+        document.getElementById('invite_preview').textContent = n ? `${n} موظف في القائمة` : '';
+    });
     document.getElementById('select_all_rows')?.addEventListener('change', (e) =>
         document.querySelectorAll('.row-select').forEach(c => c.checked = e.target.checked));
     ['admin_filter_review', 'admin_filter_source', 'admin_filter_category'].forEach(id =>

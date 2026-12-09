@@ -1214,7 +1214,7 @@ const SUBMISSIONS_SELECT = `
     form2_knowledge_documentation(owning_department, knowledge_title),
     form3_quality_assessment(asset_name, assessor_name),
     form4_lessons_learned(project_name, team_leader),
-    form5_strategic_project_plan(project_name, project_manager, record_category, possible_duplicate_of)
+    form5_strategic_project_plan!form5_strategic_project_plan_id_fkey(project_name, project_manager, record_category, possible_duplicate_of)
 `;
 
 async function fetchAllSubmissions() {
