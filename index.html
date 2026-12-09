@@ -129,6 +129,11 @@
                         <span>📂</span> لوحة إدارة الطلبات
                     </a>
                 </li>
+                <li class="nav-item" data-requires="admin" style="display:none">
+                    <a data-target="users-page">
+                        <span>👥</span> المستخدمون والدعوات
+                    </a>
+                </li>
                 <li class="nav-item" data-requires="reviewer" style="display:none">
                     <a data-target="db-schema-page">
                         <span>💾</span> مخطط قاعدة البيانات
@@ -972,6 +977,31 @@
                     </div>
                 </section>
 
+                <!-- ==================== صفحة المستخدمين والدعوات (للمدير) ==================== -->
+                <section id="users-page" class="app-page">
+                        <div class="card">
+                            <h4>👥 المستخدمون والأدوار</h4>
+                            <p class="muted">حسابات نطاق المؤسسة تُفعَّل موظفًا تلقائيًا. الحسابات الأخرى تبقى «بانتظار الاعتماد» حتى تغيّر دورها هنا. المراجع يرى كل السجلات ويعتمدها ويسند المهام.</p>
+                            <div class="table-container">
+                                <table class="admin-table">
+                                    <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>تاريخ التسجيل</th><th>آخر دخول</th></tr></thead>
+                                    <tbody id="users_body"></tbody>
+                                </table>
+                            </div>
+
+                            <div class="invite-box">
+                                <h4>✉️ دعوة موظفين دفعة واحدة</h4>
+                                <p class="muted">سطر لكل موظف بالترتيب: <strong>الاسم الكامل، البريد الرسمي، الإدارة، الدور (اختياري: موظف أو مراجع)</strong>. يُفصل بفاصلة أو بمسافة جدولية (يمكن اللصق من Excel مباشرة). تصل كل موظف رسالة دعوة يعيّن منها كلمة مروره بنفسه.</p>
+                                <textarea id="invite_list" rows="6" dir="rtl" placeholder="فهد بن سعد العتيبي، fahad@hcharity.org، إدارة المنح، موظف&#10;نورة محمد القحطاني، noura@hcharity.org، الموارد البشرية، مراجع"></textarea>
+                                <div style="display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap">
+                                    <button type="button" id="btn_invite" class="btn btn-primary">إرسال الدعوات</button>
+                                    <span id="invite_preview" class="muted"></span>
+                                </div>
+                                <div id="invite_results"></div>
+                            </div>
+                        </div>
+                </section>
+
                 <section id="admin-page" class="app-page">
                     
                     <!-- بطاقة تسجيل دخول المراجعين المعرفيين (C-02 Admin Auth) -->
@@ -1030,7 +1060,7 @@
                                 <!-- كرت الهدف السنوي 500 معرفة -->
                                 <div class="stat-card kpi-target-card">
                                     <div class="stat-card-header">
-                                        <span class="stat-card-title">مستهدف التوثيق السنوي</span>
+                                        <span class="stat-card-title">مستهدف التوثيق السنوي (المعتمد فقط)</span>
                                         <span class="stat-card-badge">الهدف: 500 معرفة</span>
                                     </div>
                                     <div class="stat-card-body">
@@ -1186,27 +1216,6 @@
                             </table>
                         </div>
 
-                        <div class="card" data-requires="admin" style="display:none; margin-top:24px">
-                            <h4>👥 المستخدمون والأدوار</h4>
-                            <p class="muted">حسابات نطاق المؤسسة تُفعَّل موظفًا تلقائيًا. الحسابات الأخرى تبقى «بانتظار الاعتماد» حتى تغيّر دورها هنا. المراجع يرى كل السجلات ويعتمدها ويسند المهام.</p>
-                            <div class="table-container">
-                                <table class="admin-table">
-                                    <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>تاريخ التسجيل</th><th>آخر دخول</th></tr></thead>
-                                    <tbody id="users_body"></tbody>
-                                </table>
-                            </div>
-
-                            <div class="invite-box">
-                                <h4>✉️ دعوة موظفين دفعة واحدة</h4>
-                                <p class="muted">سطر لكل موظف بالترتيب: <strong>الاسم الكامل، البريد الرسمي، الإدارة، الدور (اختياري: موظف أو مراجع)</strong>. يُفصل بفاصلة أو بمسافة جدولية (يمكن اللصق من Excel مباشرة). تصل كل موظف رسالة دعوة يعيّن منها كلمة مروره بنفسه.</p>
-                                <textarea id="invite_list" rows="6" dir="rtl" placeholder="فهد بن سعد العتيبي، fahad@hcharity.org، إدارة المنح، موظف&#10;نورة محمد القحطاني، noura@hcharity.org، الموارد البشرية، مراجع"></textarea>
-                                <div style="display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap">
-                                    <button type="button" id="btn_invite" class="btn btn-primary">إرسال الدعوات</button>
-                                    <span id="invite_preview" class="muted"></span>
-                                </div>
-                                <div id="invite_results"></div>
-                            </div>
-                        </div>
                     </div>
                 </section>
 

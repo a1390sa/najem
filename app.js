@@ -309,6 +309,8 @@ function setupNavigation() {
             // تحديث محتوى الصفحة عند الدخول إليها
             if (targetPage === 'admin-page' && isReviewerRole()) {
                 await renderAdminSubmissions();
+            }
+            if (targetPage === 'users-page' && isAdminRole()) {
                 await renderUsersTable();
             }
             if (targetPage === 'tasks-page') {
@@ -1351,7 +1353,8 @@ async function renderAdminSubmissions() {
 
 // دالة حساب وتحديث بطاقات الإحصائيات التنفيذية
 function updateAdminStatistics(submissions) {
-    const totalCount = submissions.length;
+    // المستهدف يُحسب على المعرفة المعتمدة فقط (لا يُحتسب ما ينتظر المراجعة)
+    const totalCount = submissions.filter(sub => (sub.review_status || 'approved') === 'approved').length;
     const targetGoal = 500;
     const percent = Math.min(100, (totalCount / targetGoal) * 100);
     const remaining = Math.max(0, targetGoal - totalCount);
@@ -1363,10 +1366,9 @@ function updateAdminStatistics(submissions) {
         if (counts[sub.form_type] !== undefined) {
             counts[sub.form_type]++;
         }
-        const meta = extractSubmissionMeta(sub);
-        if (meta.dept && meta.dept !== 'غير محدد') {
-            distinctDepts.add(meta.dept.trim());
-        }
+        // الإدارات تُحسب من حقول الإدارة الفعلية في النموذجين 1 و2 فقط
+        const dept = sub.form1_critical_processes?.department_name || sub.form2_knowledge_documentation?.owning_department;
+        if (dept && dept !== 'غير محدد') distinctDepts.add(dept.trim());
     });
 
     const pendingCount = submissions.filter(sub => sub.review_status === 'pending').length;
