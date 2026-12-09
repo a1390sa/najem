@@ -1616,3 +1616,5 @@ textarea:focus {
 .method-chip { background: #f8fafc; color: var(--text-muted); padding: 1px 6px; }
 .src-path { color: var(--text-muted); font-size: 11px; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-toolbar .filter-box { flex-wrap: wrap; row-gap: 8px; }
+/* نوافذ استعادة كلمة المرور يجب أن تظهر فوق بوابة الدخول */
+#forgot-password-modal, #update-password-modal { z-index: 3000; }
