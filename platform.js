@@ -85,6 +85,24 @@ async function initAuthGate() {
         return false;
     }
 
+    // كلمة مرور مؤقتة: يُلزم الموظف بتعيين كلمة مرور جديدة قبل استخدام المنصة
+    if (session.user.user_metadata?.must_change_password) {
+        showGatePanel('gate-panel-none');
+        gate?.classList.add('active');
+        const modal = document.getElementById('update-password-modal');
+        if (modal) {
+            modal.classList.add('active', 'forced');
+            const intro = modal.querySelector('.modal-body p');
+            if (intro) intro.textContent = 'هذا أول دخول لك إلى المنصة. لحماية حسابك، اختر كلمة مرور جديدة (8 خانات على الأقل تجمع بين حروف إنجليزية وأرقام).';
+            const note = document.getElementById('update_password_msg');
+            if (note) {
+                note.innerHTML = `مرحبًا ${escapeHTML(currentUser.full_name || '')}، حسابك يعمل بكلمة مرور مؤقتة. عيّن كلمة مرور خاصة بك للمتابعة.`;
+                note.style.display = 'block'; note.style.backgroundColor = '#e0f2fe'; note.style.color = '#0369a1';
+            }
+        }
+        return false;
+    }
+
     gate?.classList.remove('active');
     applyRoleToUI();
     if (pendingInviteSetup) {
@@ -440,12 +458,19 @@ async function renderUsersTable() {
 
 // دعوة الموظفين
 function parseInviteList(text) {
-    return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
-        const parts = line.split(/\t|،|,/).map(x => x.trim());
-        const [full_name = '', email = '', department = '', roleRaw = ''] = parts;
-        const role = /مراجع|reviewer/i.test(roleRaw) ? 'reviewer' : 'employee';
-        return { full_name, email: email.toLowerCase(), department, role };
-    });
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    return lines.map(line => {
+        const parts = line.split(/\t|،|,/).map(x => x.trim()).filter(Boolean);
+        const email = (parts.find(x => /@/.test(x)) || '').toLowerCase();
+        const rest = parts.filter(x => !/@/.test(x));
+        const roleIdx = rest.findIndex(x => /^(مراجع|موظف|reviewer|employee)$/i.test(x));
+        const roleRaw = roleIdx >= 0 ? rest.splice(roleIdx, 1)[0] : '';
+        const [full_name = '', ...deptParts] = rest;
+        return {
+            full_name, email, department: deptParts.join(' - '),
+            role: /مراجع|reviewer/i.test(roleRaw) ? 'reviewer' : 'employee'
+        };
+    }).filter(p => !/^(الاسم|name)/i.test(p.full_name) && p.email);
 }
 
 async function handleInvite() {
@@ -462,6 +487,56 @@ async function handleInvite() {
     if (error) { box.innerHTML = `<div class="gate-error" style="display:block">تعذر الإرسال: ${escapeHTML(error.message)}</div>`; return; }
     const label = { invited: '✅ أُرسلت الدعوة', exists: 'ℹ️ الحساب موجود (حُدّث الاسم والإدارة)', error: '❌ خطأ' };
     box.innerHTML = `<table class="admin-table" style="margin-top:12px"><tbody>${data.results.map(r =>
+        `<tr><td dir="ltr" style="text-align:right">${escapeHTML(r.email)}</td><td>${label[r.status] || r.status}${r.error ? ': ' + escapeHTML(r.error) : ''}</td></tr>`).join('')}</tbody></table>`;
+    staffDirectory = [];
+    await renderUsersTable();
+}
+
+// إنشاء الحسابات بكلمات مرور مؤقتة (بلا بريد): تُولَّد الكلمات في متصفح المدير ولا تُحفظ في أي مكان
+function generateTempPassword() {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz';
+    const digits = '23456789';
+    const all = letters + digits;
+    const rnd = new Uint32Array(12);
+    crypto.getRandomValues(rnd);
+    let pwd = letters[rnd[0] % letters.length] + digits[rnd[1] % digits.length];
+    for (let i = 2; i < 12; i++) pwd += all[rnd[i] % all.length];
+    return pwd.split('').sort(() => (crypto.getRandomValues(new Uint8Array(1))[0] & 1) - 0.5).join('');
+}
+
+function downloadCredentials(rows) {
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    let csv = '\uFEFF' + ['الاسم', 'البريد (اسم المستخدم)', 'كلمة المرور المؤقتة', 'الإدارة', 'رابط المنصة'].map(esc).join(',') + '\n';
+    rows.forEach(r => { csv += [r.full_name, r.email, r.password, r.department, window.location.origin].map(esc).join(',') + '\n'; });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = `حسابات_منصة_نجم_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function handleCreateWithPasswords() {
+    const people = parseInviteList(document.getElementById('invite_list').value);
+    if (!people.length) return showToast('الصق قائمة الموظفين أولًا', 'warning');
+    const bad = people.filter(p => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email) || p.full_name.length < 3);
+    if (bad.length) return showToast(`${bad.length} سطر بصيغة غير صحيحة؛ راجع الاسم والبريد`, 'danger');
+    if (!confirm(`إنشاء ${people.length} حسابًا بكلمات مرور مؤقتة؟\nسيُنزَّل ملف بكلمات المرور مرة واحدة فقط؛ احفظه بأمان ووزّعه على كل موظف بشكل فردي ثم احذفه.`)) return;
+
+    people.forEach(p => p.password = generateTempPassword());
+    const btn = document.getElementById('btn_create_accounts'); btn.disabled = true;
+    const { data, error } = await supabaseClient.functions.invoke('admin-invite-users', { body: { mode: 'create', people } });
+    btn.disabled = false;
+    const box = document.getElementById('invite_results');
+    if (error) { box.innerHTML = `<div class="gate-error" style="display:block">تعذر الإنشاء: ${escapeHTML(error.message)}</div>`; return; }
+
+    const created = new Set(data.results.filter(r => r.status === 'created').map(r => r.email));
+    const creds = people.filter(p => created.has(p.email));
+    if (creds.length) downloadCredentials(creds);
+    people.forEach(p => delete p.password);
+
+    const label = { created: '✅ أُنشئ الحساب', exists: 'ℹ️ موجود مسبقًا (حُدّث الاسم والإدارة، وكلمة مروره لم تتغير)', error: '❌ خطأ' };
+    box.innerHTML = `<p class="muted" style="margin-top:12px">أُنشئ ${creds.length} حسابًا ونُزّل ملف كلمات المرور. عند أول دخول يُلزم كل موظف بتعيين كلمة مرور خاصة به.</p>
+        <table class="admin-table"><tbody>${data.results.map(r =>
         `<tr><td dir="ltr" style="text-align:right">${escapeHTML(r.email)}</td><td>${label[r.status] || r.status}${r.error ? ': ' + escapeHTML(r.error) : ''}</td></tr>`).join('')}</tbody></table>`;
     staffDirectory = [];
     await renderUsersTable();
@@ -515,6 +590,7 @@ function setupPlatformListeners() {
 
     document.getElementById('btn_bulk_approve')?.addEventListener('click', bulkApproveVisible);
     document.getElementById('btn_invite')?.addEventListener('click', handleInvite);
+    document.getElementById('btn_create_accounts')?.addEventListener('click', handleCreateWithPasswords);
     document.getElementById('invite_list')?.addEventListener('input', (e) => {
         const n = parseInviteList(e.target.value).length;
         document.getElementById('invite_preview').textContent = n ? `${n} موظف في القائمة` : '';

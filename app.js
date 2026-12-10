@@ -2039,6 +2039,8 @@ function closeForgotPasswordModal() {
 
 function closeUpdatePasswordModal() {
     const modal = document.getElementById('update-password-modal');
+    // في حالة كلمة المرور المؤقتة لا يُسمح بإغلاق النافذة قبل تعيين كلمة جديدة
+    if (modal && modal.classList.contains('forced')) return;
     if (modal) modal.classList.remove('active');
 }
 
@@ -2114,9 +2116,9 @@ async function handleUpdatePasswordSubmit() {
     const newPwd = newPwdInput.value;
     const confirmPwd = confirmPwdInput.value;
 
-    if (!newPwd || newPwd.length < 6) {
+    if (!newPwd || newPwd.length < 8 || !/[A-Za-z]/.test(newPwd) || !/[0-9]/.test(newPwd)) {
         if (msgBox) {
-            msgBox.innerHTML = 'يجب أن لا تقل كلمة المرور عن 6 خانات';
+            msgBox.innerHTML = 'يجب ألا تقل كلمة المرور عن 8 خانات، وأن تجمع بين حروف إنجليزية وأرقام';
             msgBox.style.display = 'block';
             msgBox.style.backgroundColor = '#fee2e2';
             msgBox.style.color = 'var(--danger)';
@@ -2149,7 +2151,8 @@ async function handleUpdatePasswordSubmit() {
 
     try {
         const { error } = await supabaseClient.auth.updateUser({
-            password: newPwd
+            password: newPwd,
+            data: { must_change_password: false }
         });
 
         if (error) {
@@ -2166,13 +2169,12 @@ async function handleUpdatePasswordSubmit() {
             }
             showToast('تم تحديث كلمة المرور بنجاح ✔️', 'success');
 
-            setTimeout(async () => {
-                closeUpdatePasswordModal();
+            setTimeout(() => {
                 if (window.history.replaceState) {
                     window.history.replaceState(null, null, window.location.pathname);
                 }
-                await checkAdminSession();
-            }, 1800);
+                window.location.reload();
+            }, 1500);
         }
     } catch (err) {
         console.error('Password update error:', err);

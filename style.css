@@ -1621,3 +1621,4 @@ textarea:focus {
 .queued-note { grid-column: 1 / -1; background: #f0f9ff; border: 1px solid #bae6fd; color: #075985; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
 .invite-box { margin-top: 22px; padding-top: 18px; border-top: 1px dashed #cbd5e1; }
 .invite-box h4 { color: var(--primary-color); margin-bottom: 6px; }
+#update-password-modal.forced .close-modal, #update-password-modal.forced .btn-close-update-pwd-modal { display: none !important; }

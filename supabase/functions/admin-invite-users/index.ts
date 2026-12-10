@@ -1,7 +1,8 @@
 // =========================================================================
 // منصة نجم — دعوة الموظفين دفعة واحدة (admin-invite-users)
-// يستدعيها مدير المنصة من لوحة الإدارة. ترسل لكل موظف رسالة دعوة
-// يعيّن منها كلمة المرور بنفسه (لا كلمات مرور مؤقتة تُتداول).
+// يستدعيها مدير المنصة من صفحة المستخدمين والدعوات. وضعان:
+// create: إنشاء فوري بكلمة مرور مؤقتة (تُولَّد في متصفح المدير) يُلزم الموظف بتغييرها عند أول دخول
+// invite: دعوة بالبريد يعيّن منها الموظف كلمة مروره (يتطلب SMTP)
 // =========================================================================
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -58,15 +59,32 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    const { data, error } = await service.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: fullName },
-      redirectTo: SITE_URL,
-    });
+    // وضعان: create = حساب فوري بكلمة مرور مؤقتة يُلزم بتغييرها، invite = دعوة بالبريد
+    const mode = payload?.mode === "create" ? "create" : "invite";
+    let data: any, error: any;
+    if (mode === "create") {
+      const password = String(p?.password ?? "");
+      if (password.length < 10) {
+        results.push({ email, status: "error", error: "كلمة مرور مؤقتة غير صالحة" });
+        continue;
+      }
+      ({ data, error } = await service.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName, must_change_password: true },
+      }));
+    } else {
+      ({ data, error } = await service.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: fullName },
+        redirectTo: SITE_URL,
+      }));
+    }
 
     let userId = data?.user?.id ?? null;
-    let status = "invited";
+    let status = mode === "create" ? "created" : "invited";
     if (error) {
-      if (/already been registered|already exists/i.test(error.message)) {
+      if (/already been registered|already exists|already registered/i.test(error.message)) {
         const { data: existing } = await service.from("profiles").select("id").ilike("email", email).maybeSingle();
         userId = existing?.id ?? null;
         status = "exists";

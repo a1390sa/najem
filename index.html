@@ -87,6 +87,8 @@
                 <button type="button" class="btn btn-secondary btn-gate-logout">تسجيل الخروج</button>
             </div>
 
+            <div id="gate-panel-none" class="gate-panel" style="display:none"></div>
+
             <div id="gate-panel-error" class="gate-panel gate-message" style="display:none">
                 <div class="gate-icon">⚠️</div>
                 <h3>تعذر الاتصال بالخادم</h3>
@@ -990,11 +992,13 @@
                             </div>
 
                             <div class="invite-box">
-                                <h4>✉️ دعوة موظفين دفعة واحدة</h4>
-                                <p class="muted">سطر لكل موظف بالترتيب: <strong>الاسم الكامل، البريد الرسمي، الإدارة، الدور (اختياري: موظف أو مراجع)</strong>. يُفصل بفاصلة أو بمسافة جدولية (يمكن اللصق من Excel مباشرة). تصل كل موظف رسالة دعوة يعيّن منها كلمة مروره بنفسه.</p>
+                                <h4>👥 إضافة الموظفين دفعة واحدة</h4>
+                                <p class="muted">سطر لكل موظف: <strong>الاسم الكامل، والبريد، والإدارة، والدور (اختياري: موظف أو مراجع)</strong>، بأي ترتيب، فالبريد يُكتشف تلقائيًا. يمكن نسخ الأعمدة من Excel ولصقها مباشرة.<br>
+                                <strong>كلمات مؤقتة:</strong> يُنشأ الحساب فورًا ويُنزَّل ملف بكلمات المرور لتوزيعها فرديًا، ويُلزم الموظف بتغييرها عند أول دخول. <strong>الدعوات بالبريد:</strong> تتطلب ربط خدمة بريد (SMTP).</p>
                                 <textarea id="invite_list" rows="6" dir="rtl" placeholder="فهد بن سعد العتيبي، fahad@hcharity.org، إدارة المنح، موظف&#10;نورة محمد القحطاني، noura@hcharity.org، الموارد البشرية، مراجع"></textarea>
                                 <div style="display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap">
-                                    <button type="button" id="btn_invite" class="btn btn-primary">إرسال الدعوات</button>
+                                    <button type="button" id="btn_create_accounts" class="btn btn-primary">🔑 إنشاء الحسابات بكلمات مؤقتة</button>
+                                    <button type="button" id="btn_invite" class="btn btn-secondary">✉️ إرسال دعوات بالبريد (يتطلب SMTP)</button>
                                     <span id="invite_preview" class="muted"></span>
                                 </div>
                                 <div id="invite_results"></div>
