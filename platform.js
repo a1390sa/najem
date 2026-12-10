@@ -430,7 +430,9 @@ async function bulkApproveVisible() {
         const { error } = await supabaseClient.rpc('review_submission', { p_id: id, p_status: 'approved', p_note: 'اعتماد جماعي' });
         if (!error) ok++;
     }
-    showToast(`اعتُمد ${ok} من ${ids.length}`, 'success');
+    await supabaseClient.rpc('refresh_portal_index');
+    if (typeof portalState !== 'undefined') portalState.facetsLoaded = false;
+    showToast(`اعتُمد ${ok} من ${ids.length}، وحُدّثت بوابة المعرفة`, 'success');
     await renderAdminSubmissions();
 }
 

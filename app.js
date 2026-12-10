@@ -154,6 +154,7 @@ async function initApp() {
     // محاولة ربط قاعدة بيانات Supabase
     tryConnectSupabase();
     setupPlatformListeners();
+    if (typeof setupPortalListeners === 'function') setupPortalListeners();
 
     // بوابة الدخول الإلزامية: لا يُعرض شيء من المنصة قبل التحقق من حساب الموظف ودوره
     const authorized = await initAuthGate();
@@ -168,6 +169,9 @@ async function initApp() {
     if (openTasks > 0) {
         document.querySelector('[data-target="tasks-page"]')?.click();
         showToast(`لديك ${openTasks} مهمة معرفية مفتوحة`, 'warning');
+    } else {
+        // الصفحة الافتراضية للموظف: بوابة المعرفة
+        document.querySelector('[data-target="portal-page"]')?.click();
     }
 }
 
@@ -315,6 +319,9 @@ function setupNavigation() {
             }
             if (targetPage === 'tasks-page') {
                 await renderTasksPage();
+            }
+            if (targetPage === 'portal-page' && typeof initPortal === 'function') {
+                await initPortal();
             }
         });
     });

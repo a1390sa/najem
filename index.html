@@ -110,6 +110,11 @@
             </div>
             
             <nav class="nav-menu">
+                <li class="nav-item">
+                    <a data-target="portal-page">
+                        <span>📚</span> بوابة المعرفة
+                    </a>
+                </li>
                 <li class="nav-item active">
                     <a data-target="dashboard-page">
                         <span>📊</span> لوحة القيادة الرئيسية
@@ -179,6 +184,41 @@
             <div class="content-body">
 
                 <!-- ==================== صفحة لوحة القيادة ==================== -->
+                <!-- ==================== بوابة المعرفة ==================== -->
+                <section id="portal-page" class="app-page">
+                    <div class="portal-hero">
+                        <h2>ابحث في معرفة غيث</h2>
+                        <p>إجراءات موثّقة، ودروس مستفادة، وعمليات حرجة، ومشاريع، كلها معتمدة من فريق إدارة المعرفة. <strong id="portal_total">—</strong> عنصرًا متاحًا الآن.</p>
+                        <div class="portal-search-wrap">
+                            <span class="portal-search-icon">🔎</span>
+                            <input type="search" id="portal_search" placeholder="مثال: صرف المنح المرحلية، إعداد التقرير السنوي، الاتصال أثناء الأزمات..." autocomplete="off" aria-label="البحث في المعرفة">
+                        </div>
+                        <div class="portal-filters">
+                            <div id="portal_form_chips" class="pchips"></div>
+                            <select id="portal_department" aria-label="الإدارة"></select>
+                        </div>
+                    </div>
+                    <p id="portal_result_summary" class="muted portal-summary"></p>
+                    <div id="portal_results" class="pgrid"></div>
+                    <div style="text-align:center; margin:18px 0">
+                        <button type="button" id="portal_more" class="btn btn-secondary" style="display:none">عرض المزيد</button>
+                    </div>
+
+                    <div class="card" data-requires="reviewer" style="display:none; margin-top:24px">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap">
+                            <h4 style="margin:0">🕳️ فجوات المعرفة: ما بحث عنه الموظفون ولم يجدوه (آخر 60 يومًا)</h4>
+                            <button type="button" id="btn_refresh_index" class="btn btn-secondary btn-sm" title="المعرفة المعتمدة حديثًا تظهر تلقائيًا خلال 5 دقائق">🔄 تحديث فهرس البوابة الآن</button>
+                        </div>
+                        <p class="muted">كل عبارة هنا موضوع يحتاجه الموظفون وليس له توثيق معتمد. استخدمها لتوجيه خطة التوثيق وإسناد المهام.</p>
+                        <div class="table-container">
+                            <table class="admin-table">
+                                <thead><tr><th>عبارة البحث</th><th>مرات البحث</th><th>عدد الباحثين</th><th>آخر بحث</th></tr></thead>
+                                <tbody id="portal_gaps_body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
                 <section id="dashboard-page" class="app-page active">
                     <div class="card" style="background: linear-gradient(135deg, var(--primary-color), var(--primary-light)); color: white;">
                         <h2 style="font-weight: 800; font-size: 24px; margin-bottom: 8px;">مرحباً بك في المنصة الذكية لإدارة المعرفة</h2>
@@ -1609,7 +1649,17 @@
     </div>
 
     <!-- ملف الجافا سكريبت الرئيسي -->
+    <!-- لوحة عرض الوثيقة -->
+    <div id="knowledge_drawer" class="kdrawer" aria-hidden="true">
+        <div id="kd_backdrop" class="kdrawer-backdrop"></div>
+        <aside class="kdrawer-panel" role="dialog" aria-modal="true" aria-label="تفاصيل المعرفة">
+            <button type="button" id="kd_close" class="kdrawer-close" aria-label="إغلاق">×</button>
+            <div id="kd_body" class="kdrawer-body"></div>
+        </aside>
+    </div>
+
     <script src="app.js"></script>
     <script src="platform.js"></script>
+    <script src="portal.js"></script>
 </body>
 </html>
